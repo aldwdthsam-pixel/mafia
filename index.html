@@ -449,6 +449,27 @@
     <!-- PeerJS Direct P2P Multiplayer Engine -->
     <script type="module">
         const PEER_PREFIX = 'mafia-noir-room-';
+        const PEER_CONFIG = {
+            debug: 0,
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun2.l.google.com:19302' },
+                    { urls: 'stun:global.stun.twilio.com:3478' },
+                    {
+                        urls: 'turn:openrelay.metered.ca:80',
+                        username: 'openrelayproject',
+                        credential: 'openrelayproject'
+                    },
+                    {
+                        urls: 'turn:openrelay.metered.ca:443',
+                        username: 'openrelayproject',
+                        credential: 'openrelayproject'
+                    }
+                ]
+            }
+        };
 
         let peer = null;
         let myPeerId = null;
@@ -745,7 +766,7 @@
                 return;
             }
 
-            peer = new Peer(hostPeerId, { debug: 0 });
+            peer = new Peer(hostPeerId, PEER_CONFIG);
 
             peer.on('open', () => {
                 broadcastRoomState();
@@ -838,7 +859,7 @@
             }
             myPeerId = getOrCreateClientId();
             isHostSession = false;
-            peer = new Peer(undefined, { debug: 0 });
+            peer = new Peer(undefined, PEER_CONFIG);
 
             let settled = false;
             const timeoutId = setTimeout(() => {
