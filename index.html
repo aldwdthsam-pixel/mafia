@@ -3,605 +3,460 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>المافيا | Mafia Online</title>
-    <!-- Tailwind CSS -->
+    <title>مافيا أونلاين — لعبة جماعية مباشرة</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Cairo & Tajawal -->
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
-    <!-- Font Awesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- QRCode.js Library -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- Tone.js for synthesized sound effects -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-
     <style>
         body {
-            font-family: 'Cairo', 'Tajawal', sans-serif;
-            background-color: #0f172a;
-            color: #f8fafc;
-            overflow-x: hidden;
-            user-select: none;
+            font-family: 'Cairo', sans-serif;
             -webkit-tap-highlight-color: transparent;
+            user-select: none;
         }
-
-        /* Nocturnal Glassmorphism & Theme Backgrounds */
         .noir-bg-night {
-            background: radial-gradient(circle at top, #1e1b4b 0%, #0f172a 75%);
+            background: radial-gradient(circle at top, #1e1b4b 0%, #090d16 55%, #030712 100%);
         }
         .noir-bg-day {
-            background: radial-gradient(circle at top, #451a03 0%, #0f172a 80%);
+            background: radial-gradient(circle at top, #451a03 0%, #1c1917 55%, #0c0a09 100%);
         }
         .noir-bg-blood {
-            background: radial-gradient(circle at top, #4c0519 0%, #0f172a 75%);
+            background: radial-gradient(circle at top, #4c0519 0%, #18060c 55%, #090305 100%);
         }
-
         .glass-card {
-            background: rgba(15, 23, 42, 0.85);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(148, 163, 184, 0.15);
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
         }
-
-        .gold-glow {
-            box-shadow: 0 0 20px rgba(245, 158, 11, 0.25);
-        }
-        .crimson-glow {
-            box-shadow: 0 0 25px rgba(225, 29, 72, 0.35);
-        }
-
-        .role-card {
-            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.3s ease;
-        }
-        .role-card:active {
-            transform: scale(0.98);
-        }
-
-        /* Progress bar shrink animation for auto-hide role */
-        @keyframes shrinkWidth {
+        @keyframes shrinkBar {
             from { width: 100%; }
             to { width: 0%; }
         }
         .auto-hide-bar {
-            animation: shrinkWidth 4s linear forwards;
-        }
-
-        ::-webkit-scrollbar {
-            width: 5px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0f172a;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #334155;
-            border-radius: 3px;
+            animation: shrinkBar 4s linear forwards;
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night" id="appBody">
+<body id="appBody" class="min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night text-slate-100">
 
-    <!-- Top Header Bar -->
-    <header class="w-full px-4 py-3 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between sticky top-0 z-40">
+    <!-- Top Header -->
+    <header class="w-full max-w-xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-2 z-20">
         <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-600 to-rose-950 border border-rose-500/30 flex items-center justify-center shadow-lg">
-                <i class="fa-solid fa-user-secret text-amber-400 text-lg"></i>
+            <div class="w-10 h-10 rounded-2xl bg-rose-600/20 border border-rose-500/40 flex items-center justify-center text-rose-400 text-lg shadow-lg">
+                <i class="fa-solid fa-mask"></i>
             </div>
             <div>
-                <h1 class="font-black text-lg tracking-wide text-amber-400 leading-none">المافيا</h1>
-                <span class="text-[10px] text-slate-400 tracking-widest uppercase">Mafia Noir</span>
+                <h1 class="text-base font-black tracking-tight text-white leading-none">مافيا أونلاين</h1>
+                <p class="text-[11px] text-slate-400 mt-0.5">اتصال مباشر P2P بدون غش</p>
             </div>
         </div>
 
         <div class="flex items-center gap-2">
-            <!-- Sound Toggle -->
-            <button id="soundToggleBtn" class="w-9 h-9 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-amber-400 flex items-center justify-center transition">
-                <i class="fa-solid fa-volume-high" id="soundIcon"></i>
-            </button>
-            <!-- Room Badge -->
-            <div id="headerRoomBadge" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 border border-amber-500/30 text-xs font-bold text-amber-400 flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>غرفة: <span id="headerRoomCode" class="font-mono tracking-wider">----</span></span>
+            <div id="headerRoomBadge" class="hidden px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5">
+                <i class="fa-solid fa-door-open text-amber-400"></i>
+                <span id="headerRoomCode">----</span>
             </div>
-            <!-- Leave Room Button -->
-            <button id="leaveRoomBtn" class="hidden w-9 h-9 rounded-xl bg-rose-950/50 border border-rose-800/50 text-rose-400 hover:bg-rose-900/50 flex items-center justify-center transition" title="مغادرة الغرفة">
+
+            <button id="soundToggleBtn" type="button" class="w-10 h-10 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-slate-200 flex items-center justify-center transition" title="الصوت">
+                <i id="soundIcon" class="fa-solid fa-volume-high"></i>
+            </button>
+
+            <button id="leaveRoomBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-rose-200 text-xs font-bold transition flex items-center gap-1.5">
                 <i class="fa-solid fa-right-from-bracket"></i>
+                <span>خروج</span>
             </button>
         </div>
     </header>
 
-    <!-- Custom Toast Notification Banner -->
-    <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
+    <!-- Toast Notifications -->
+    <div id="toastContainer" class="fixed top-20 inset-x-4 max-w-md mx-auto z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- Custom Confirmation Modal -->
-    <div id="confirmModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-        <div class="glass-card border border-slate-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center">
-            <div class="w-12 h-12 rounded-full bg-rose-950/80 border border-rose-600/40 text-rose-500 flex items-center justify-center mx-auto mb-3 text-xl">
-                <i class="fa-solid fa-triangle-exclamation"></i>
-            </div>
-            <h3 id="confirmTitle" class="text-lg font-bold text-white mb-2">تأكيد الإجراء</h3>
-            <p id="confirmMessage" class="text-sm text-slate-400 mb-6">هل أنت متأكد من رغبتك في المتابعة؟</p>
-            <div class="flex gap-3">
-                <button id="confirmCancelBtn" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">إلغاء</button>
-                <button id="confirmOkBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition">نعم، متابعة</button>
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="glass-card border border-slate-700 rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+            <h3 id="confirmTitle" class="text-lg font-black text-white">تأكيد</h3>
+            <p id="confirmMessage" class="text-sm text-slate-300 leading-relaxed"></p>
+            <div class="flex items-center gap-2.5 pt-1">
+                <button id="confirmOkBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition">نعم، متأكد</button>
+                <button id="confirmCancelBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">إلغاء</button>
             </div>
         </div>
     </div>
 
-    <!-- Main Content Container -->
-    <main class="flex-1 w-full max-w-lg mx-auto p-4 flex flex-col justify-center">
+    <!-- Main Container -->
+    <main class="w-full max-w-xl mx-auto px-4 py-3 flex-1 flex flex-col justify-center">
 
-        <!-- 1. LOADING SCREEN -->
-        <section id="loadingScreen" class="flex flex-col items-center justify-center py-12 text-center">
-            <div class="w-16 h-16 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin mb-4"></div>
-            <p class="text-slate-400 font-semibold animate-pulse">جاري تجهيز المدينة المظلمة...</p>
+        <!-- Loading Screen -->
+        <section id="loadingScreen" class="glass-card border border-slate-800 rounded-3xl p-8 text-center space-y-3 shadow-2xl">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto text-xl animate-pulse">
+                <i class="fa-solid fa-moon"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-300">جاري تجهيز غرفة المافيا...</p>
         </section>
 
-        <!-- 2. HOME SCREEN -->
-        <section id="homeScreen" class="hidden space-y-6">
-            <div class="text-center space-y-2 py-2">
-                <div class="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold mb-1">
-                    النسخة الإلكترونية المضادة للغش
+        <!-- Home Screen -->
+        <section id="homeScreen" class="hidden space-y-4">
+            <div class="glass-card border border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl">
+                <div class="text-center space-y-1">
+                    <span class="inline-block px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-bold">
+                        جلسات الأصدقاء • بدون تسجيل دخول
+                    </span>
+                    <h2 class="text-2xl font-black text-white pt-1">ادخل إلى الليلة المظلمة</h2>
+                    <p class="text-xs text-slate-400">أنشئ غرفة وشارك الباركود مع أصدقائك أو ادخل برمز الغرفة مباشرة.</p>
                 </div>
-                <h2 class="text-3xl font-black text-white">ليلة في <span class="text-rose-500">المدينة</span></h2>
-                <p class="text-sm text-slate-400 max-w-xs mx-auto">العب مع أصدقائك في نفس المكان بدون أوراق أو غمض عيون، كل شيء يتم بسرية تامة على هاتفك.</p>
-            </div>
 
-            <!-- Player Name & Join Card -->
-            <div class="glass-card rounded-2xl p-5 shadow-xl space-y-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-400 mb-1.5">اسمك المستعار في اللعبة</label>
-                    <div class="relative">
-                        <i class="fa-solid fa-mask absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500"></i>
-                        <input type="text" id="playerNameInput" maxlength="16" placeholder="أدخل اسمك هنا (مثال: الجوكر)" 
-                            class="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-xl py-3 pr-10 pl-4 text-white placeholder-slate-600 focus:outline-none transition font-bold">
-                    </div>
+                    <label for="playerNameInput" class="block text-xs font-bold text-slate-300 mb-1.5">اسمك في اللعبة</label>
+                    <input id="playerNameInput" type="text" maxlength="16" placeholder="مثال: كرار، زينب، علي..." class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm font-bold text-white placeholder:text-slate-600">
                 </div>
 
-                <!-- Create Room Button -->
-                <button id="createRoomBtn" class="w-full py-3.5 rounded-xl bg-gradient-to-l from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-black text-base shadow-lg gold-glow transition flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-crown"></i>
-                    <span>إنشاء غرفة جديدة</span>
+                <button id="createRoomBtn" type="button" class="w-full py-3.5 rounded-2xl bg-gradient-to-l from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-plus-circle"></i>
+                    <span>إنشاء غرفة جديدة والباركود</span>
                 </button>
 
-                <div class="relative flex py-1 items-center">
-                    <div class="flex-grow border-t border-slate-800"></div>
-                    <span class="flex-shrink mx-3 text-xs text-slate-500 font-bold">أو انضم لصديقك</span>
-                    <div class="flex-grow border-t border-slate-800"></div>
+                <div class="relative py-1 flex items-center justify-center">
+                    <div class="border-t border-slate-800 w-full"></div>
+                    <span class="px-3 text-[11px] font-bold text-slate-500 bg-slate-900/90 rounded-full -mt-0.5">أو انضم برمز</span>
+                    <div class="border-t border-slate-800 w-full"></div>
                 </div>
 
-                <!-- Join Room Form (4-Digit Room Code) -->
-                <div class="flex gap-2">
-                    <input type="text" id="joinCodeInput" maxlength="4" placeholder="الكود" 
-                        class="w-2/5 bg-slate-950/90 border border-slate-700 focus:border-rose-500 rounded-xl py-3 px-3 text-center text-white font-mono uppercase tracking-widest placeholder-slate-600 focus:outline-none transition font-bold text-lg">
-                    <button id="joinRoomBtn" class="w-3/5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-door-open text-rose-400"></i>
-                        <span>دخول الغرفة</span>
+                <div class="flex items-center gap-2">
+                    <input id="joinCodeInput" type="text" maxlength="4" placeholder="ABCD" class="w-28 text-center tracking-widest uppercase px-3 py-3 rounded-2xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 focus:outline-none text-base font-black text-amber-300 placeholder:text-slate-600">
+                    <button id="joinRoomBtn" type="button" class="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-extrabold text-sm transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                        <span>انضمام للغرفة</span>
                     </button>
                 </div>
-            </div>
-
-            <!-- How it works -->
-            <div class="glass-card rounded-2xl p-4 text-xs text-slate-400 space-y-2">
-                <div class="font-bold text-slate-200 flex items-center gap-1.5">
-                    <i class="fa-solid fa-shield-halved text-amber-400"></i>
-                    <span>لماذا هذه النسخة تمنع الغش؟</span>
-                </div>
-                <p>• ينشئ أحدكم غرفة ويظهر له <b>باركود (QR)</b> يمسحه البقية بكاميرا الهاتف.</p>
-                <p>• بطاقة دورك تُخفى تلقائياً بعد 4 ثوانٍ حتى لا يلمحها الجالس بجانبك.</p>
-                <p>• في الليل، يظهر للمواطن العادي شاشة تمويه تفاعلية لكي يلمس الجميع شاشاتهم بنفس الوقت!</p>
             </div>
         </section>
 
-        <!-- 3. LOBBY SCREEN -->
+        <!-- Lobby Screen -->
         <section id="lobbyScreen" class="hidden space-y-4">
-            <!-- QR & Share Card -->
-            <div class="glass-card rounded-2xl p-5 shadow-xl text-center space-y-4">
-                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <div class="text-right">
-                        <span class="text-xs text-slate-400 block">رمز الغرفة (4 خانات)</span>
-                        <span id="lobbyRoomCode" class="text-3xl font-black font-mono tracking-widest text-amber-400">----</span>
+            <!-- QR & Code Card -->
+            <div class="glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="space-y-2 text-center sm:text-right flex-1">
+                        <div class="text-xs font-bold text-slate-400">رمز الغرفة السريع</div>
+                        <div id="lobbyRoomCode" class="text-3xl font-black tracking-widest text-amber-400">----</div>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">اطلب من أصدقائك مسح الباركود بكاميرا الهاتف أو إدخال الرمز.</p>
+                        <button id="copyInviteLinkBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 transition inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-copy"></i>
+                            <span>نسخ رابط الدعوة</span>
+                        </button>
                     </div>
-                    <button id="copyInviteLinkBtn" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-2 transition">
-                        <i class="fa-solid fa-share-nodes text-amber-400"></i>
-                        <span>نسخ رابط الدعوة</span>
-                    </button>
-                </div>
-
-                <!-- QR Code Container -->
-                <div class="flex flex-col items-center justify-center py-1">
-                    <div class="p-3 bg-white rounded-2xl shadow-lg inline-block">
+                    <div class="p-2.5 rounded-2xl bg-white shadow-lg shrink-0">
                         <div id="qrcodeContainer"></div>
                     </div>
-                    <span class="text-[11px] text-slate-400 mt-2">امسح الباركود بكاميرا هاتفك للدخول وتعبئة الرمز تلقائياً</span>
                 </div>
             </div>
 
-            <!-- Host Settings: Roles -->
-            <div id="hostSettingsCard" class="glass-card rounded-2xl p-4 space-y-3">
+            <!-- Players Card -->
+            <div class="glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-3">
                 <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-amber-400 flex items-center gap-2">
-                        <i class="fa-solid fa-sliders"></i>
-                        <span>إعدادات وتوزيع الأدوار</span>
+                    <h3 class="text-sm font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-users text-amber-400"></i>
+                        <span>اللاعبون في الغرفة</span>
                     </h3>
-                    <label id="autoBalanceWrapper" class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-                        <input type="checkbox" id="autoBalanceCheck" class="accent-amber-500 rounded">
-                        <span>تلقائي</span>
+                    <span id="playerCountBadge" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-black text-amber-300">0 / 15</span>
+                </div>
+
+                <div id="addBotContainer" class="hidden pt-1">
+                    <div class="flex items-center gap-2">
+                        <input id="customBotNameInput" type="text" maxlength="14" placeholder="اسم بوت للتجربة (اختياري)..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-indigo-400 focus:outline-none text-xs font-bold text-white placeholder:text-slate-600">
+                        <button id="addBotBtn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition flex items-center gap-1.5 shrink-0">
+                            <i class="fa-solid fa-robot"></i>
+                            <span>+ إضافة بوت</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="lobbyPlayersList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
+            </div>
+
+            <!-- Roles Configuration Card -->
+            <div class="glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-rose-400"></i>
+                        <span>توزيع الأدوار</span>
+                    </h3>
+                    <label id="autoBalanceWrapper" class="hidden inline-flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
+                        <input id="autoBalanceCheck" type="checkbox" class="rounded accent-amber-500 w-4 h-4">
+                        <span>توازن تلقائي</span>
                     </label>
                 </div>
 
-                <!-- Role Counters (5 Roles: Mafia, Doctor, Detective, Sniper, Good Boy) -->
-                <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="space-y-2 text-xs">
                     <!-- Mafia -->
-                    <div class="bg-slate-950/80 border border-rose-900/40 rounded-xl p-2">
-                        <i class="fa-solid fa-gun text-rose-500 text-sm mb-0.5"></i>
-                        <div class="text-[10px] text-slate-300 font-bold">المافيا</div>
-                        <div class="flex items-center justify-center gap-1.5 mt-1">
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="mafia" data-delta="-1">-</button>
-                            <span id="mafiaCountDisplay" class="font-black text-sm text-rose-400 w-4">1</span>
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="mafia" data-delta="1">+</button>
+                    <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 flex items-center justify-between">
+                        <span class="font-bold text-rose-400 flex items-center gap-2"><i class="fa-solid fa-gun"></i> المافيا</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="mafia" data-delta="-1">-</button>
+                            <span id="mafiaCountDisplay" class="w-5 text-center font-black text-white">1</span>
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="mafia" data-delta="1">+</button>
                         </div>
                     </div>
+
                     <!-- Doctor -->
-                    <div class="bg-slate-950/80 border border-emerald-900/40 rounded-xl p-2">
-                        <i class="fa-solid fa-kit-medical text-emerald-500 text-sm mb-0.5"></i>
-                        <div class="text-[10px] text-slate-300 font-bold">الطبيب</div>
-                        <div class="flex items-center justify-center gap-1.5 mt-1">
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="doctor" data-delta="-1">-</button>
-                            <span id="doctorCountDisplay" class="font-black text-sm text-emerald-400 w-4">1</span>
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="doctor" data-delta="1">+</button>
+                    <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 flex items-center justify-between">
+                        <span class="font-bold text-emerald-400 flex items-center gap-2"><i class="fa-solid fa-kit-medical"></i> الطبيب</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="doctor" data-delta="-1">-</button>
+                            <span id="doctorCountDisplay" class="w-5 text-center font-black text-white">1</span>
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="doctor" data-delta="1">+</button>
                         </div>
                     </div>
+
                     <!-- Detective -->
-                    <div class="bg-slate-950/80 border border-sky-900/40 rounded-xl p-2">
-                        <i class="fa-solid fa-magnifying-glass text-sky-400 text-sm mb-0.5"></i>
-                        <div class="text-[10px] text-slate-300 font-bold">المحقق</div>
-                        <div class="flex items-center justify-center gap-1.5 mt-1">
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="detective" data-delta="-1">-</button>
-                            <span id="detectiveCountDisplay" class="font-black text-sm text-sky-400 w-4">1</span>
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="detective" data-delta="1">+</button>
+                    <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 flex items-center justify-between">
+                        <span class="font-bold text-sky-400 flex items-center gap-2"><i class="fa-solid fa-magnifying-glass"></i> المحقق</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="detective" data-delta="-1">-</button>
+                            <span id="detectiveCountDisplay" class="w-5 text-center font-black text-white">1</span>
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="detective" data-delta="1">+</button>
                         </div>
                     </div>
+
                     <!-- Sniper -->
-                    <div class="bg-slate-950/80 border border-purple-900/40 rounded-xl p-2">
-                        <i class="fa-solid fa-crosshairs text-purple-400 text-sm mb-0.5"></i>
-                        <div class="text-[10px] text-slate-300 font-bold">القناص</div>
-                        <div class="flex items-center justify-center gap-1.5 mt-1">
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="sniper" data-delta="-1">-</button>
-                            <span id="sniperCountDisplay" class="font-black text-sm text-purple-400 w-4">0</span>
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="sniper" data-delta="1">+</button>
+                    <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 flex items-center justify-between">
+                        <span class="font-bold text-purple-400 flex items-center gap-2"><i class="fa-solid fa-crosshairs"></i> القناص (طلقة واحدة)</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="sniper" data-delta="-1">-</button>
+                            <span id="sniperCountDisplay" class="w-5 text-center font-black text-white">0</span>
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="sniper" data-delta="1">+</button>
                         </div>
                     </div>
+
                     <!-- Good Boy -->
-                    <div class="bg-slate-950/80 border border-teal-900/40 rounded-xl p-2">
-                        <i class="fa-solid fa-hand-fist text-teal-400 text-sm mb-0.5"></i>
-                        <div class="text-[10px] text-slate-300 font-bold">الولد الصالح</div>
-                        <div class="flex items-center justify-center gap-1.5 mt-1">
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="goodboy" data-delta="-1">-</button>
-                            <span id="goodboyCountDisplay" class="font-black text-sm text-teal-400 w-4">0</span>
-                            <button class="role-adj-btn w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold" data-role="goodboy" data-delta="1">+</button>
+                    <div class="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 flex items-center justify-between">
+                        <span class="font-bold text-teal-400 flex items-center gap-2"><i class="fa-solid fa-hand-fist"></i> الولد الصالح (يأخذ شخصاً معه)</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="goodboy" data-delta="-1">-</button>
+                            <span id="goodboyCountDisplay" class="w-5 text-center font-black text-white">0</span>
+                            <button type="button" class="role-adj-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-black" data-role="goodboy" data-delta="1">+</button>
                         </div>
                     </div>
-                    <!-- Villagers Summary Box -->
-                    <div class="bg-slate-950/50 border border-amber-900/30 rounded-xl p-2 flex flex-col justify-center">
-                        <i class="fa-solid fa-users text-amber-400 text-sm mb-0.5"></i>
-                        <div class="text-[10px] text-slate-400">مواطنون</div>
-                        <div id="villagerCountDisplay" class="font-black text-sm text-amber-300 mt-1">1</div>
+
+                    <!-- Villagers -->
+                    <div class="p-3 rounded-2xl bg-slate-950/50 border border-slate-800/70 flex items-center justify-between">
+                        <span class="font-bold text-amber-400 flex items-center gap-2"><i class="fa-solid fa-user-shield"></i> مواطن صالح (الباقي)</span>
+                        <span id="villagerCountDisplay" class="font-black text-amber-300 px-2">0</span>
                     </div>
                 </div>
 
-                <div class="text-[10px] text-slate-400 text-center pt-0.5">
-                    يمكنك تعديل عدد المافيا وبقية الأدوار يدوياً أو تفعيل التوزيع التلقائي.
-                </div>
-            </div>
+                <p id="minPlayersWarning" class="hidden text-xs font-bold text-rose-400 text-center pt-1"></p>
 
-            <!-- Players List & Solo Bot Tester -->
-            <div class="glass-card rounded-2xl p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                        <i class="fa-solid fa-users text-amber-400"></i>
-                        <span>اللاعبون المتواجدون</span>
-                    </h3>
-                    <span id="playerCountBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-xs font-bold text-amber-400">0 / 15</span>
-                </div>
-
-                <!-- Custom Bot Name Input & Add Button (Host Only) -->
-                <div id="addBotContainer" class="hidden flex gap-2">
-                    <input type="text" id="customBotNameInput" maxlength="16" placeholder="اسم البوت (اختياري)..." 
-                        class="flex-1 bg-slate-950/90 border border-slate-700 focus:border-indigo-500 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none transition font-bold">
-                    <button id="addBotBtn" class="px-3 py-1.5 rounded-xl bg-indigo-600/40 hover:bg-indigo-600/60 border border-indigo-500/40 text-xs font-bold text-indigo-200 flex items-center gap-1.5 transition shrink-0">
-                        <i class="fa-solid fa-robot"></i>
-                        <span>+ إضافة بوت</span>
+                <div id="hostStartContainer" class="hidden pt-2">
+                    <button id="startGameBtn" type="button" disabled class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-play"></i>
+                        <span>بدء اللعبة وتوزيع الأدوار</span>
                     </button>
                 </div>
 
-                <div id="lobbyPlayersList" class="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
-                    <!-- Dynamic player badges -->
+                <div id="guestWaitingText" class="hidden text-center text-xs font-bold text-amber-300/90 py-2">
+                    بانتظار المضيف لبدء اللعبة...
                 </div>
-            </div>
-
-            <!-- Start Game Button (Host Only) -->
-            <div id="hostStartContainer" class="hidden">
-                <button id="startGameBtn" class="w-full py-4 rounded-2xl bg-gradient-to-l from-rose-700 to-rose-600 hover:from-rose-600 hover:to-rose-500 text-white font-black text-lg shadow-xl crimson-glow transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
-                    <i class="fa-solid fa-play"></i>
-                    <span>بدء اللعبة الآن</span>
-                </button>
-                <p id="minPlayersWarning" class="text-center text-xs text-amber-400/90 mt-2">تحتاج إلى 4 لاعبين على الأقل (يمكنك إضافة بوتات للتجربة الفردية)</p>
-            </div>
-
-            <div id="guestWaitingText" class="hidden text-center py-3 text-sm text-slate-400 animate-pulse">
-                بانتظار قيام المضيف ببدء اللعبة...
             </div>
         </section>
 
-        <!-- 4. ACTIVE GAME SCREEN -->
+        <!-- Active Game Screen -->
         <section id="gameScreen" class="hidden space-y-4">
-
-            <!-- Top Status Bar: Phase & Round & Live Progress -->
-            <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between shadow-lg">
-                <div class="flex items-center gap-2.5">
-                    <div id="phaseIconBox" class="w-10 h-10 rounded-xl bg-indigo-950 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-lg">
-                        <i class="fa-solid fa-moon"></i>
-                    </div>
-                    <div>
-                        <div class="text-[11px] text-slate-400">الجولة <span id="roundNumberDisplay" class="font-bold text-white">1</span></div>
-                        <div id="phaseTitleDisplay" class="font-black text-base text-white">كشف الأدوار</div>
-                    </div>
-                </div>
-                <div class="text-left">
-                    <div class="text-[10px] text-slate-400" id="phaseStatusLabel">حالة المرحلة</div>
-                    <div id="phaseProgressDisplay" class="font-bold text-xs text-amber-400 bg-slate-950/90 border border-slate-800 px-2.5 py-1 rounded-lg mt-0.5">مفتوح بدون وقت</div>
-                </div>
+            <!-- Dead Player Banner -->
+            <div id="deadPlayerBanner" class="hidden p-3.5 rounded-2xl bg-rose-950/90 border border-rose-600/50 text-rose-200 text-xs font-bold text-center">
+                <i class="fa-solid fa-skull ml-1"></i>
+                أنت خارج اللعب الآن (مُقصى) — يمكنك متابعة مجريات الجولة بهدوء دون تلميح للأحياء.
             </div>
 
-            <!-- Secret Role Card (Auto-hides after 4 seconds or on tap) -->
-            <div id="secretRoleCard" class="role-card cursor-pointer glass-card border-2 border-slate-700/80 rounded-2xl p-4 text-center shadow-xl relative overflow-hidden">
-                <!-- Hidden State -->
-                <div id="roleHiddenState" class="py-2 flex items-center justify-between px-2">
+            <!-- Secret Role Card -->
+            <div id="secretRoleCard" class="glass-card border border-amber-500/30 rounded-3xl overflow-hidden shadow-2xl cursor-pointer transition hover:border-amber-400/60">
+                <div class="h-1 w-full bg-slate-800">
+                    <div id="roleAutoHideBar" class="h-full bg-amber-400 w-0"></div>
+                </div>
+
+                <div id="roleHiddenState" class="p-4 flex items-center justify-between">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center text-amber-400">
+                        <div class="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center text-lg">
                             <i class="fa-solid fa-eye-slash"></i>
                         </div>
-                        <div class="text-right">
-                            <div class="font-bold text-sm text-white">هويتك السرية مخفية</div>
-                            <div class="text-[11px] text-slate-400">انقر لكشف دورك السري (يُخفى تلقائياً خلال 4 ثوانٍ)</div>
-                        </div>
-                    </div>
-                    <i class="fa-solid fa-fingerprint text-amber-400/80 text-xl"></i>
-                </div>
-
-                <!-- Revealed State -->
-                <div id="roleRevealedState" class="hidden space-y-2 py-1">
-                    <!-- 4-second auto-hide progress bar -->
-                    <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mb-2">
-                        <div id="roleAutoHideBar" class="h-full bg-amber-400"></div>
-                    </div>
-
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <span class="text-[11px] text-slate-400">انقر للإخفاء الفوري</span>
-                        <span id="aliveStatusBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-700/40">على قيد الحياة</span>
-                    </div>
-                    <div class="flex items-center gap-3 text-right pt-1">
-                        <div id="myRoleIcon" class="w-14 h-14 rounded-2xl bg-slate-800 flex items-center justify-center text-2xl shrink-0">
-                            <i class="fa-solid fa-user"></i>
-                        </div>
                         <div>
-                            <h3 id="myRoleTitle" class="text-xl font-black text-white">مواطن صالح</h3>
-                            <p id="myRoleDesc" class="text-xs text-slate-300 leading-relaxed">مهمتك كشف المافيا والتصويت لطردهم في النهار.</p>
+                            <div class="text-sm font-black text-white">بطاقة دورك السرية</div>
+                            <div class="text-[11px] text-slate-400">اضغط لكشف دورك (يختفي تلقائياً بعد 4 ثوانٍ)</div>
                         </div>
                     </div>
-                    <!-- Mafia Teammates Box -->
-                    <div id="mafiaTeamBox" class="hidden mt-2 p-2.5 rounded-xl bg-rose-950/50 border border-rose-800/40 text-right">
-                        <span class="text-[11px] font-bold text-rose-400 block mb-1">زملاؤك في عصابة المافيا:</span>
-                        <div id="mafiaTeamNames" class="text-xs text-white font-bold"></div>
+                    <span class="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-300 text-xs font-bold">كشف</span>
+                </div>
+
+                <div id="roleRevealedState" class="hidden p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div id="myRoleIcon" class="w-14 h-14 rounded-2xl border flex items-center justify-center text-2xl shrink-0"></div>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 id="myRoleTitle" class="text-xl font-black"></h3>
+                                    <span id="aliveStatusBadge" class="px-2 py-0.5 rounded text-[10px] font-bold"></span>
+                                </div>
+                                <p id="myRoleDesc" class="text-xs text-slate-300 mt-1 leading-relaxed"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="mafiaTeamBox" class="hidden p-2.5 rounded-xl bg-rose-950/60 border border-rose-700/40 text-xs">
+                        <span class="font-bold text-rose-300">زملاء المافيا: </span>
+                        <span id="mafiaTeamNames" class="text-rose-100 font-semibold"></span>
                     </div>
                 </div>
             </div>
 
-            <!-- DEAD SPECTATOR BANNER -->
-            <div id="deadPlayerBanner" class="hidden bg-rose-950/70 border border-rose-800/60 rounded-2xl p-4 text-center space-y-1">
-                <div class="text-rose-400 font-black text-base flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-skull"></i>
-                    <span>لقد تم إقصاؤك من اللعبة!</span>
+            <!-- Phase Header Card -->
+            <div class="glass-card border border-slate-800 rounded-3xl p-4 shadow-xl flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div id="phaseIconBox" class="w-10 h-10 rounded-xl flex items-center justify-center text-lg"></div>
+                    <div>
+                        <div class="text-[11px] font-bold text-slate-400">الجولة <span id="roundNumberDisplay" class="text-amber-400">1</span></div>
+                        <h2 id="phaseTitleDisplay" class="text-base font-black text-white"></h2>
+                    </div>
                 </div>
-                <p class="text-xs text-slate-300">أنت الآن في وضع المراقبة. التزم الصمت ولا تكشف أي معلومات للأحياء.</p>
+                <span id="phaseProgressDisplay" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-amber-300"></span>
             </div>
 
-            <!-- PHASE CONTENT AREA -->
-            <div id="phaseActionContainer" class="glass-card rounded-2xl p-4 shadow-xl space-y-4">
-                
-                <!-- 0. ROLE REVEAL PHASE UI -->
-                <div id="roleRevealPhaseUI" class="hidden text-center py-5 space-y-4">
-                    <div class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl bg-amber-500/20 text-amber-400 border border-amber-500/40 animate-bounce">
-                        <i class="fa-solid fa-user-secret"></i>
-                    </div>
-                    <div class="space-y-1.5">
-                        <h3 class="text-xl font-black text-white">تفقد هويتك السرية الآن!</h3>
-                        <p class="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">اضغط على البطاقة أعلاه لمعرفة دورك قبل أن يحل الظلام وتبدأ الليلة الأولى.</p>
-                    </div>
-                    <button id="readyForNightBtn" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-check-circle"></i>
-                        <span>عرفت دوري • جاهز لبدء الليل</span>
+            <!-- Role Reveal Phase UI -->
+            <div id="roleRevealPhaseUI" class="hidden glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+                <p class="text-sm font-bold text-slate-200 leading-relaxed">
+                    اطّلع على دورك السري من البطاقة بالأعلى، ثم اضغط على الزر لتأكيد جاهزيتك لبدء الليل.
+                </p>
+                <button id="readyForNightBtn" type="button" class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2"></button>
+            </div>
+
+            <!-- Night Phase UI -->
+            <div id="nightPhaseUI" class="hidden glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4">
+                <div class="space-y-1 text-center">
+                    <h3 id="nightActionTitle" class="text-lg font-black text-white"></h3>
+                    <p id="nightActionSubtitle" class="text-xs text-slate-400"></p>
+                </div>
+
+                <div id="villagerDecoyNotice" class="hidden p-2.5 rounded-xl bg-indigo-950/60 border border-indigo-700/40 text-[11px] font-bold text-indigo-200 text-center">
+                    اختيارك هنا للتمويه وتأكيد الجاهزية فقط ولا يؤثر على أحداث الليل.
+                </div>
+
+                <div id="detectiveResultBox" class="hidden p-3.5 rounded-2xl border text-center">
+                    <div id="detectiveResultText" class="text-sm font-black"></div>
+                </div>
+
+                <button id="sniperHoldFireBtn" type="button" class="hidden w-full py-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-2"></button>
+
+                <div id="nightTargetsGrid" class="space-y-2"></div>
+
+                <p id="nightRemainingText" class="text-xs font-bold text-center text-amber-300/90 pt-1"></p>
+            </div>
+
+            <!-- Morning Phase UI -->
+            <div id="morningPhaseUI" class="hidden glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+                <div id="morningIcon" class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl"></div>
+                <p id="morningReportText" class="text-base font-black text-white leading-relaxed"></p>
+                <div id="morningKilledRoleReveal" class="hidden p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs font-bold space-y-1"></div>
+                <div id="morningHostBtnBox" class="hidden pt-2">
+                    <button id="startDiscussionBtn" type="button" class="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 text-white font-black text-sm shadow-lg transition">
+                        بدء النقاش النهاري
                     </button>
                 </div>
+            </div>
 
-                <!-- A. NIGHT PHASE UI -->
-                <div id="nightPhaseUI" class="hidden space-y-4">
-                    <div class="text-center space-y-1">
-                        <h3 id="nightActionTitle" class="text-lg font-black text-amber-400">حلّ الظلام على المدينة...</h3>
-                        <p id="nightActionSubtitle" class="text-xs text-slate-400">اختر هدفك بعناية وبسرية تامة.</p>
-                    </div>
-
-                    <!-- Target Selection List -->
-                    <div id="nightTargetsGrid" class="grid grid-cols-1 gap-2"></div>
-
-                    <!-- Detective Investigation Result Box -->
-                    <div id="detectiveResultBox" class="hidden p-3.5 rounded-xl border text-center space-y-1">
-                        <div id="detectiveResultText" class="text-sm font-black"></div>
-                    </div>
-
-                    <!-- Sniper Hold Fire / Skip Shot Button -->
-                    <button id="sniperHoldFireBtn" class="hidden w-full py-3 rounded-xl bg-purple-950/60 hover:bg-purple-900/60 border border-purple-500/40 text-xs font-bold text-purple-200 transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-pause"></i>
-                        <span>عدم إطلاق النار الليلة (تأكيد الجاهزية)</span>
-                    </button>
-
-                    <!-- Citizen Night Camouflage Notice -->
-                    <div id="villagerDecoyNotice" class="hidden text-center text-[11px] text-slate-400 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80">
-                        <i class="fa-solid fa-shield-halved text-amber-400 ml-1"></i>
-                        <span>التمويه الليلي: اختر من تشك به وأكّد جاهزيتك للصباح حتى لا ينكشف أنك مواطن عادي!</span>
-                    </div>
-
-                    <!-- Night Ready Confirmation Banner -->
-                    <div id="nightWaitingStatusBox" class="p-3 rounded-xl bg-slate-950/90 border border-indigo-500/30 text-center space-y-1">
-                        <div id="nightRemainingText" class="text-xs font-bold text-indigo-300">بانتظار اللاعبين لإتمام اختياراتهم...</div>
-                        <div class="text-[10px] text-slate-500">ينتقل النظام تلقائياً للصباح فور تأكيد جميع الأحياء لاختياراتهم</div>
-                    </div>
+            <!-- Day Discussion Phase UI -->
+            <div id="dayDiscussionPhaseUI" class="hidden glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-orange-500/15 border border-orange-500/30 text-orange-400 flex items-center justify-center text-2xl mx-auto">
+                    <i class="fa-solid fa-comments"></i>
                 </div>
-
-                <!-- B. MORNING ANNOUNCEMENT UI -->
-                <div id="morningPhaseUI" class="hidden text-center py-4 space-y-4">
-                    <div id="morningIcon" class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl bg-amber-500/20 text-amber-400 border border-amber-500/40">
-                        <i class="fa-solid fa-sun"></i>
-                    </div>
-                    <div class="space-y-1.5">
-                        <h3 class="text-xl font-black text-white">أشرقت الشمس على المدينة</h3>
-                        <p id="morningReportText" class="text-sm text-slate-300 leading-relaxed px-2">جاري قراءة أحداث الليلة الماضية...</p>
-                    </div>
-                    <div id="morningKilledRoleReveal" class="hidden inline-block px-4 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold"></div>
-                    <div id="morningHostBtnBox" class="hidden pt-2">
-                        <button id="startDiscussionBtn" class="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-comments"></i>
-                            <span>بدء النقاش النهاري</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- C1. DAY DISCUSSION UI -->
-                <div id="dayDiscussionPhaseUI" class="hidden text-center py-4 space-y-4">
-                    <div class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl bg-orange-500/20 text-orange-400 border border-orange-500/40">
-                        <i class="fa-solid fa-comments"></i>
-                    </div>
-                    <div class="space-y-1.5">
-                        <h3 class="text-xl font-black text-amber-400">وقت النقاش الحر</h3>
-                        <p class="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">ناقشوا الأحداث واستجوبوا المشتبه بهم بحرية تامة وبدون مؤقت. عندما تكونون مستعدين، افتحوا صندوق التصويت.</p>
-                    </div>
-                    <div id="discussionHostBtnBox" class="hidden pt-2">
-                        <button id="openVotingBtn" class="w-full py-3.5 rounded-xl bg-gradient-to-l from-rose-700 to-rose-600 hover:from-rose-600 hover:to-rose-500 text-white font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-check-to-slot"></i>
-                            <span>إنهاء النقاش وبدء التصويت</span>
-                        </button>
-                    </div>
-                    <div id="discussionGuestWaitText" class="hidden text-xs text-slate-400 animate-pulse">
-                        ناقشوا الآن... سيفتح المضيف التصويت عند انتهاء النقاش.
-                    </div>
-                </div>
-
-                <!-- C2. DAY VOTING UI -->
-                <div id="dayPhaseUI" class="hidden space-y-4">
-                    <div class="text-center space-y-1">
-                        <h3 class="text-lg font-black text-amber-400">التصويت لطرد مشتبه به</h3>
-                        <p class="text-xs text-slate-400">تُعلن النتيجة تلقائياً بمجرد أن يصوّت جميع الأحياء.</p>
-                    </div>
-
-                    <div id="dayVotingGrid" class="grid grid-cols-1 gap-2"></div>
-
-                    <button id="skipVoteBtn" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-forward"></i>
-                        <span>تخطي التصويت (عدم طرد أحد)</span>
-                        <span id="skipVoteCount" class="px-2 py-0.5 rounded-full bg-slate-950 text-amber-400 font-mono">0</span>
-                    </button>
-
-                    <div id="goodboyVoteNotice" class="hidden p-2 rounded-xl bg-teal-950/60 border border-teal-500/40 text-center text-[11px] font-bold text-teal-300">
-                        <i class="fa-solid fa-star ml-1"></i>
-                        <span>ميزة الولد الصالح: صوتك في النهار يُحتسب بصوتين (×2)!</span>
-                    </div>
-
-                    <div class="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 text-center text-xs font-bold text-amber-400" id="dayVotingProgressText">
-                        بانتظار اكتمال تصويت اللاعبين...
-                    </div>
-                </div>
-
-                <!-- D. VOTE RESULT ANNOUNCEMENT UI -->
-                <div id="voteResultPhaseUI" class="hidden text-center py-4 space-y-4">
-                    <div class="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl bg-rose-500/20 text-rose-400 border border-rose-500/40">
-                        <i class="fa-solid fa-gavel"></i>
-                    </div>
-                    <div class="space-y-1.5">
-                        <h3 class="text-xl font-black text-white">قرار أهل المدينة</h3>
-                        <p id="voteResultText" class="text-sm text-slate-300 leading-relaxed px-2"></p>
-                    </div>
-                    <div id="votedOutRoleReveal" class="hidden inline-block px-4 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold"></div>
-                    <div id="voteResultHostBtnBox" class="hidden pt-2">
-                        <button id="startNextNightBtn" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-moon"></i>
-                            <span>بدء الليلة التالية</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Host Force Advance Phase Button -->
-                <div id="hostAdvanceContainer" class="hidden pt-2 border-t border-slate-800/80">
-                    <button id="hostForceNextBtn" class="w-full py-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-700 text-slate-300 hover:text-amber-400 text-[11px] font-bold transition flex items-center justify-center gap-1.5">
-                        <i class="fa-solid fa-forward-step"></i>
-                        <span id="hostForceBtnLabel">تخطي والانتقال للمرحلة التالية (للمضيف)</span>
+                <h3 class="text-lg font-black text-white">وقت النقاش والتحليل</h3>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    تناقشوا فيما بينكم حول من تشتبهون به من المافيا، وعندما تكونون مستعدين يفتح المضيف باب التصويت.
+                </p>
+                <div id="discussionHostBtnBox" class="hidden pt-2">
+                    <button id="openVotingBtn" type="button" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm shadow-lg transition">
+                        فتح التصويت الآن
                     </button>
                 </div>
+                <p id="discussionGuestWaitText" class="hidden text-xs font-bold text-amber-300">بانتظار المضيف لفتح التصويت...</p>
+            </div>
+
+            <!-- Day Voting Phase UI -->
+            <div id="dayPhaseUI" class="hidden glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4">
+                <div class="text-center space-y-1">
+                    <h3 class="text-lg font-black text-white">صوّت لطرد المشتبه به</h3>
+                    <p class="text-xs text-slate-400">يتم إعلان النتيجة تلقائياً فور اكتمال تصويت جميع الأحياء.</p>
+                </div>
+
+                <div id="goodboyVoteNotice" class="hidden p-2.5 rounded-xl bg-teal-950/70 border border-teal-600/40 text-xs font-bold text-teal-200 text-center">
+                    أنت الولد الصالح: إذا قُتلت أو خرجت بالتصويت سيخرج معك الهدف الذي حددته!
+                </div>
+
+                <div id="dayVotingGrid" class="space-y-2"></div>
+
+                <button id="skipVoteBtn" type="button" class="w-full py-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-2">
+                    <span>تخطي التصويت / عدم طرد أحد</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-950/80 text-amber-400 font-black"><span id="skipVoteCount">0</span> صوت</span>
+                </button>
+
+                <p id="dayVotingProgressText" class="text-xs font-bold text-center text-amber-300/90"></p>
+            </div>
+
+            <!-- Vote Result Phase UI -->
+            <div id="voteResultPhaseUI" class="hidden glass-card border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+                <p id="voteResultText" class="text-base font-black text-white leading-relaxed"></p>
+                <div id="votedOutRoleReveal" class="hidden text-sm font-black"></div>
+                <div id="voteResultHostBtnBox" class="hidden pt-2">
+                    <button id="startNextNightBtn" type="button" class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm shadow-lg transition">
+                        الانتقال إلى الليلة التالية
+                    </button>
+                </div>
+            </div>
+
+            <!-- Host Manual Advance Button -->
+            <div id="hostAdvanceContainer" class="hidden pt-1">
+                <button id="hostForceNextBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-300 transition">
+                    <span id="hostForceBtnLabel">تقديم المرحلة</span>
+                </button>
             </div>
         </section>
 
-        <!-- 5. GAME OVER SCREEN -->
-        <section id="gameOverScreen" class="hidden space-y-5 text-center">
-            <div class="glass-card rounded-3xl p-6 shadow-2xl space-y-4">
-                <div id="winnerIconBox" class="w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl bg-amber-500/20 text-amber-400 border-2 border-amber-500/40 shadow-lg">
-                    <i class="fa-solid fa-trophy"></i>
-                </div>
-                <div>
-                    <span class="text-xs font-bold tracking-widest uppercase text-slate-400">انتهت المعركة</span>
-                    <h2 id="winnerTitle" class="text-3xl font-black text-amber-400 mt-1">فوز المواطنين!</h2>
-                    <p id="winnerSubtitle" class="text-xs text-slate-300 mt-1">تم القضاء على جميع أفراد المافيا وتطهير المدينة.</p>
-                </div>
-
-                <div class="text-right space-y-2 pt-2">
-                    <div class="text-xs font-bold text-slate-400 border-b border-slate-800 pb-1.5">كشف أدوار جميع اللاعبين:</div>
-                    <div id="endGameRolesList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
-                </div>
-
-                <div id="playAgainHostBox" class="hidden pt-2">
-                    <button id="playAgainBtn" class="w-full py-3.5 rounded-xl bg-gradient-to-l from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-black text-base shadow-lg transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-rotate-right"></i>
-                        <span>لعب جولة جديدة بنفس الغرفة</span>
-                    </button>
-                </div>
-                <div id="playAgainGuestText" class="hidden text-xs text-slate-400 pt-2 animate-pulse">
-                    بانتظار المضيف لبدء جولة جديدة...
-                </div>
+        <!-- Game Over Screen -->
+        <section id="gameOverScreen" class="hidden glass-card border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5 text-center">
+            <div id="winnerIconBox" class="w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl"></div>
+            <div class="space-y-1">
+                <h2 id="winnerTitle" class="text-3xl font-black"></h2>
+                <p id="winnerSubtitle" class="text-xs text-slate-300"></p>
             </div>
+
+            <div id="endGameRolesList" class="space-y-2 text-right"></div>
+
+            <div id="playAgainHostBox" class="hidden pt-2">
+                <button id="playAgainBtn" type="button" class="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg transition">
+                    العودة للوبي ولعب جولة جديدة
+                </button>
+            </div>
+
+            <p id="playAgainGuestText" class="hidden text-xs font-bold text-amber-300">بانتظار المضيف لبدء جولة جديدة...</p>
         </section>
 
     </main>
 
     <!-- Footer -->
-    <footer class="w-full py-3 text-center text-[11px] text-slate-500">
-        لعبة المافيا الإلكترونية • مصممة للعب الجماعي المباشر بدون غش
+    <footer class="w-full max-w-xl mx-auto px-4 py-3 text-center text-[11px] text-slate-500">
+        مافيا أونلاين • اتصال مباشر عبر PeerJS
     </footer>
 
-    <!-- Firebase SDKs & Complete Multiplayer Engine -->
+    <!-- PeerJS Direct P2P Multiplayer Engine -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, deleteField } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        const PEER_PREFIX = 'mafia-noir-room-';
 
-        // ==========================================
-        // 1. INITIALIZATION & GLOBAL STATE
-        // ==========================================
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'mafia-noir-arabic-v2';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-
-        let app, auth, db;
-        let currentUser = null;
-        let currentRoomCode = null;
-        let roomUnsubscribe = null;
+        let peer = null;
+        let myPeerId = null;
+        let isHostSession = false;
+        let hostConnection = null;
+        let guestConnections = {};
         let roomData = null;
+        let currentRoomCode = null;
         let isRoleRevealed = false;
         let roleHideTimeout = null;
         let soundEnabled = true;
@@ -635,14 +490,14 @@
             },
             sniper: {
                 title: 'القناص',
-                desc: 'تملك طلقة ليلية لاغتيال من تشك أنه مافيا (تحذير: إذا قتلت بريئاً ستموت معه فوراً!).',
+                desc: 'تملك طلقة واحدة فقط في الجيم (يمكنك تأجيلها). لا تظهر هويتك عند الضرب، وإذا ضربت مواطناً لا تموت بل تكمل كمواطن عادي بدون قدرات.',
                 icon: 'fa-crosshairs',
                 colorClass: 'text-purple-400',
                 bgClass: 'bg-purple-950/80 border-purple-600/40'
             },
             goodboy: {
                 title: 'الولد الصالح',
-                desc: 'مواطن شجاع ومحبوب؛ صوتك في التصويت النهاري يُحتسب بصوتين (×2) لحسم طرد المافيا!',
+                desc: 'حدد شخصاً في كل مرحلة؛ إذا قُتلت في الليل أو أُقصيت بتصويت النهار سيُقتل معك فوراً!',
                 icon: 'fa-hand-fist',
                 colorClass: 'text-teal-400',
                 bgClass: 'bg-teal-950/80 border-teal-600/40'
@@ -656,9 +511,6 @@
             }
         };
 
-        // ==========================================
-        // 2. SOUND EFFECTS (Tone.js) & UI HELPERS
-        // ==========================================
         function playSound(type) {
             if (!soundEnabled || typeof Tone === 'undefined') return;
             try {
@@ -736,55 +588,343 @@
             document.getElementById('leaveRoomBtn').classList.toggle('hidden', !inRoom);
         }
 
-        // ==========================================
-        // 3. FIREBASE AUTHENTICATION & STARTUP
-        // ==========================================
-        function getRoomDocRef(code) {
-            return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+        function getOrCreateClientId() {
+            const key = 'mafia_peer_client_id';
+            let id = sessionStorage.getItem(key);
+            if (!id) {
+                id = 'p_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+                sessionStorage.setItem(key, id);
+            }
+            return id;
         }
 
-        async function initApp() {
-            try {
-                if (!firebaseConfig) {
-                    showToast('إعدادات الاتصال غير متوفرة في هذه البيئة.', 'error');
-                    switchScreen('homeScreen');
-                    return;
+        function isCurrentUserHost() {
+            return Boolean(roomData && myPeerId && roomData.hostId === myPeerId);
+        }
+
+        function playersAliveOrInRoom(uid) {
+            return Boolean(roomData && roomData.players && roomData.players[uid]);
+        }
+
+        function broadcastRoomState() {
+            if (!isHostSession || !roomData) return;
+            const payload = { type: 'ROOM_STATE', state: roomData };
+            Object.values(guestConnections).forEach(conn => {
+                if (conn && conn.open) {
+                    try {
+                        conn.send(payload);
+                    } catch (e) {
+                        console.error('Failed sending state to guest:', e);
+                    }
                 }
+            });
+            renderRoomState();
+        }
 
-                app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
+        function sendActionToHost(actionType, data = {}) {
+            if (!roomData) return;
+            if (isCurrentUserHost()) {
+                handleHostAction(myPeerId, actionType, data);
+                return;
+            }
+            if (hostConnection && hostConnection.open) {
+                hostConnection.send({
+                    type: 'PLAYER_ACTION',
+                    senderId: myPeerId,
+                    actionType,
+                    data
+                });
+            } else {
+                showToast('انقطع الاتصال بالمضيف، حاول إعادة الدخول.', 'error');
+            }
+        }
 
+        function handleHostAction(senderId, actionType, data) {
+            if (!isHostSession || !roomData) return;
+            const sender = roomData.players[senderId];
+            if (!sender) return;
+
+            if (actionType === 'ROLE_REVEAL_READY') {
+                roomData.roleRevealReady[senderId] = true;
+                broadcastRoomState();
+            } else if (actionType === 'GOODBOY_MARK') {
+                if (!sender.alive || sender.role !== 'goodboy') return;
+                if (data.targetUid && roomData.players[data.targetUid]?.alive && data.targetUid !== senderId) {
+                    roomData.goodboyTarget = data.targetUid;
+                    broadcastRoomState();
+                }
+            } else if (actionType === 'NIGHT_ACTION') {
+                if (!sender.alive || roomData.phase !== 'night') return;
+                roomData.nightActions.confirmedPlayers[senderId] = true;
+
+                if (sender.role === 'mafia' && data.targetUid && roomData.players[data.targetUid]?.alive) {
+                    roomData.nightActions.mafiaVotes[senderId] = data.targetUid;
+                } else if (sender.role === 'doctor' && data.targetUid && roomData.players[data.targetUid]?.alive && sender.lastProtected !== data.targetUid) {
+                    roomData.nightActions.doctorTarget = data.targetUid;
+                } else if (sender.role === 'detective' && data.targetUid && roomData.players[data.targetUid]?.alive && !roomData.nightActions.detectiveTarget) {
+                    roomData.nightActions.detectiveTarget = data.targetUid;
+                } else if (sender.role === 'sniper' && !sender.sniperBulletUsed && data.targetUid) {
+                    if (data.targetUid === 'HOLD' || roomData.players[data.targetUid]?.alive) {
+                        roomData.nightActions.sniperTarget = data.targetUid;
+                    }
+                } else if (sender.role === 'goodboy' && data.targetUid && roomData.players[data.targetUid]?.alive && data.targetUid !== senderId) {
+                    roomData.goodboyTarget = data.targetUid;
+                    roomData.nightActions.villagerDecoys[senderId] = data.targetUid;
+                } else if (data.targetUid && roomData.players[data.targetUid]?.alive) {
+                    roomData.nightActions.villagerDecoys[senderId] = data.targetUid;
+                }
+                broadcastRoomState();
+            } else if (actionType === 'DAY_VOTE') {
+                if (!sender.alive || roomData.phase !== 'day') return;
+                if (data.targetUid === 'SKIP' || (data.targetUid && roomData.players[data.targetUid]?.alive)) {
+                    roomData.dayVotes[senderId] = data.targetUid;
+                    broadcastRoomState();
+                }
+            }
+        }
+
+        function setupHostPeer(roomCode, hostName, onReadyCallback) {
+            if (peer) {
+                try { peer.destroy(); } catch (e) {}
+            }
+            myPeerId = getOrCreateClientId();
+            const hostPeerId = `${PEER_PREFIX}${roomCode}`;
+
+            isHostSession = true;
+            guestConnections = {};
+            roomData = {
+                code: roomCode,
+                hostId: myPeerId,
+                status: 'lobby',
+                phase: 'role_reveal',
+                round: 1,
+                settings: {
+                    autoBalance: false,
+                    mafia: 1,
+                    doctor: 1,
+                    detective: 1,
+                    sniper: 0,
+                    goodboy: 0
+                },
+                players: {
+                    [myPeerId]: {
+                        uid: myPeerId,
+                        name: hostName,
+                        role: null,
+                        alive: true,
+                        isBot: false,
+                        joinedAt: Date.now(),
+                        lastProtected: null,
+                        sniperBulletUsed: false
+                    }
+                },
+                goodboyTarget: null,
+                roleRevealReady: {},
+                nightActions: {
+                    mafiaVotes: {},
+                    doctorTarget: null,
+                    detectiveTarget: null,
+                    sniperTarget: null,
+                    villagerDecoys: {},
+                    confirmedPlayers: {}
+                },
+                dayVotes: {},
+                announcement: {
+                    text: '',
+                    killedUid: null,
+                    killedUids: [],
+                    saved: false
+                },
+                winner: null
+            };
+
+            if (onReadyCallback) onReadyCallback();
+
+            if (typeof Peer === 'undefined') {
+                showToast('تعذر تحميل مكتبة PeerJS، تحقق من الاتصال بالإنترنت.', 'error');
+                return;
+            }
+
+            peer = new Peer(hostPeerId, { debug: 0 });
+
+            peer.on('open', () => {
+                broadcastRoomState();
+            });
+
+            peer.on('connection', (conn) => {
+                conn.on('open', () => {
+                    if (roomData) {
+                        conn.send({ type: 'ROOM_STATE', state: roomData });
+                    }
+                });
+                conn.on('data', (msg) => {
+                    if (!msg || !roomData) return;
+
+                    if (msg.type === 'JOIN_ROOM') {
+                        const guestId = msg.clientId;
+                        const guestName = (msg.name || 'لاعب').trim().slice(0, 16) || 'لاعب';
+                        const playerCount = Object.keys(roomData.players || {}).length;
+
+                        if (!roomData.players[guestId] && roomData.status !== 'lobby') {
+                            conn.send({ type: 'JOIN_REJECTED', reason: 'اللعبة بدأت بالفعل في هذه الغرفة!' });
+                            return;
+                        }
+                        if (!roomData.players[guestId] && playerCount >= 15) {
+                            conn.send({ type: 'JOIN_REJECTED', reason: 'الغرفة ممتلئة (الحد الأقصى 15 لاعب)!' });
+                            return;
+                        }
+
+                        conn.metadata = { clientId: guestId };
+                        guestConnections[guestId] = conn;
+
+                        if (!roomData.players[guestId]) {
+                            roomData.players[guestId] = {
+                                uid: guestId,
+                                name: guestName,
+                                role: null,
+                                alive: true,
+                                isBot: false,
+                                joinedAt: Date.now(),
+                                lastProtected: null,
+                                sniperBulletUsed: false
+                            };
+                        } else {
+                            roomData.players[guestId].name = guestName;
+                        }
+
+                        conn.send({ type: 'JOIN_ACCEPTED', state: roomData });
+                        broadcastRoomState();
+                    } else if (msg.type === 'PLAYER_ACTION') {
+                        handleHostAction(msg.senderId, msg.actionType, msg.data || {});
+                    } else if (msg.type === 'LEAVE_ROOM') {
+                        const leavingId = msg.clientId;
+                        if (leavingId && roomData.players[leavingId]) {
+                            if (roomData.status === 'lobby') {
+                                delete roomData.players[leavingId];
+                            } else {
+                                roomData.players[leavingId].alive = false;
+                            }
+                            delete guestConnections[leavingId];
+                            broadcastRoomState();
+                        }
+                    }
+                });
+
+                conn.on('close', () => {
+                    const cid = conn.metadata?.clientId;
+                    if (cid) {
+                        delete guestConnections[cid];
+                    }
+                });
+            });
+
+            peer.on('error', (err) => {
+                console.error('Host PeerJS error:', err);
+                if (err.type === 'unavailable-id') {
+                    showToast('رمز الغرفة مستخدم حالياً، جرب إنشاء غرفة جديدة.', 'error');
+                } else {
+                    showToast('مشكلة في اتصال PeerJS، تحقق من الشبكة.', 'error');
+                }
+            });
+        }
+
+        function connectGuestToHost(roomCode, playerName, onSuccess, onFail) {
+            if (typeof Peer === 'undefined') {
+                if (onFail) onFail('تعذر تحميل مكتبة PeerJS.');
+                return;
+            }
+            if (peer) {
+                try { peer.destroy(); } catch (e) {}
+            }
+            myPeerId = getOrCreateClientId();
+            isHostSession = false;
+            peer = new Peer(undefined, { debug: 0 });
+
+            let settled = false;
+            const timeoutId = setTimeout(() => {
+                if (!settled) {
+                    settled = true;
+                    if (onFail) onFail('تعذر الوصول إلى الغرفة! تأكد من صحة الرمز وأن المضيف متصل.');
+                }
+            }, 9000);
+
+            peer.on('open', () => {
+                const targetHostPeerId = `${PEER_PREFIX}${roomCode}`;
+                const conn = peer.connect(targetHostPeerId, { reliable: true });
+                hostConnection = conn;
+
+                conn.on('open', () => {
+                    conn.send({
+                        type: 'JOIN_ROOM',
+                        clientId: myPeerId,
+                        name: playerName
+                    });
+                });
+
+                conn.on('data', (msg) => {
+                    if (!msg) return;
+                    if (msg.type === 'JOIN_ACCEPTED') {
+                        if (!settled) {
+                            settled = true;
+                            clearTimeout(timeoutId);
+                            roomData = msg.state;
+                            if (onSuccess) onSuccess();
+                        }
+                    } else if (msg.type === 'JOIN_REJECTED') {
+                        if (!settled) {
+                            settled = true;
+                            clearTimeout(timeoutId);
+                            if (onFail) onFail(msg.reason || 'تعذر الدخول إلى الغرفة.');
+                        }
+                    } else if (msg.type === 'ROOM_STATE') {
+                        roomData = msg.state;
+                        renderRoomState();
+                    }
+                });
+
+                conn.on('close', () => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeoutId);
+                        if (onFail) onFail('تم إغلاق الاتصال بالغرفة.');
+                    } else if (currentRoomCode) {
+                        showToast('تم قطع الاتصال بالمضيف.', 'error');
+                        leaveRoomCleanup();
+                    }
+                });
+
+                conn.on('error', () => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeoutId);
+                        if (onFail) onFail('فشل الاتصال بالغرفة.');
+                    }
+                });
+            });
+
+            peer.on('error', () => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timeoutId);
+                    if (onFail) onFail('تعذر العثور على الغرفة! تأكد من الرمز.');
+                }
+            });
+        }
+
+        function initApp() {
+            try {
                 const urlParams = new URLSearchParams(window.location.search);
                 const roomFromUrl = urlParams.get('room');
                 if (roomFromUrl) {
                     document.getElementById('joinCodeInput').value = roomFromUrl.toUpperCase().slice(0, 4);
                 }
-
-                onAuthStateChanged(auth, (user) => {
-                    if (user) {
-                        currentUser = user;
-                        if (!currentRoomCode) {
-                            switchScreen('homeScreen');
-                        }
-                    }
-                });
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
+                switchScreen('homeScreen');
             } catch (err) {
                 console.error('Initialization error:', err);
-                showToast('حدث خطأ في الاتصال بالخادم', 'error');
                 switchScreen('homeScreen');
             }
         }
 
-        // ==========================================
-        // 4. CREATE & JOIN ROOM HANDLERS
-        // ==========================================
         function generateRoomCode() {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             let code = '';
@@ -794,11 +934,7 @@
             return code;
         }
 
-        document.getElementById('createRoomBtn').addEventListener('click', async () => {
-            if (!currentUser) {
-                showToast('يرجى الانتظار حتى يكتمل الاتصال...', 'info');
-                return;
-            }
+        document.getElementById('createRoomBtn').addEventListener('click', () => {
             const name = document.getElementById('playerNameInput').value.trim();
             if (!name) {
                 showToast('يرجى إدخال اسمك أولاً!', 'error');
@@ -810,71 +946,14 @@
             const btn = document.getElementById('createRoomBtn');
             btn.disabled = true;
 
-            try {
-                let code = generateRoomCode();
-                let roomRef = getRoomDocRef(code);
-                let snap = await getDoc(roomRef);
-                while (snap.exists()) {
-                    code = generateRoomCode();
-                    roomRef = getRoomDocRef(code);
-                    snap = await getDoc(roomRef);
-                }
-
-                const initialRoomState = {
-                    code: code,
-                    hostId: currentUser.uid,
-                    status: 'lobby',
-                    phase: 'role_reveal',
-                    round: 1,
-                    settings: {
-                        autoBalance: false,
-                        mafia: 1,
-                        doctor: 1,
-                        detective: 1,
-                        sniper: 0,
-                        goodboy: 0
-                    },
-                    players: {
-                        [currentUser.uid]: {
-                            uid: currentUser.uid,
-                            name: name,
-                            role: null,
-                            alive: true,
-                            isBot: false,
-                            joinedAt: Date.now(),
-                            lastProtected: null
-                        }
-                    },
-                    roleRevealReady: {},
-                    nightActions: {
-                        mafiaVotes: {},
-                        doctorTarget: null,
-                        detectiveTarget: null,
-                        sniperTarget: null,
-                        villagerDecoys: {},
-                        confirmedPlayers: {}
-                    },
-                    dayVotes: {},
-                    announcement: {
-                        text: '',
-                        killedUid: null,
-                        saved: false
-                    },
-                    winner: null
-                };
-
-                await setDoc(roomRef, initialRoomState);
-                enterRoom(code);
-            } catch (err) {
-                console.error(err);
-                showToast('حدث خطأ أثناء إنشاء الغرفة', 'error');
-            } finally {
+            const code = generateRoomCode();
+            setupHostPeer(code, name, () => {
                 btn.disabled = false;
-            }
+                enterRoom(code);
+            });
         });
 
-        document.getElementById('joinRoomBtn').addEventListener('click', async () => {
-            if (!currentUser) return;
+        document.getElementById('joinRoomBtn').addEventListener('click', () => {
             const name = document.getElementById('playerNameInput').value.trim();
             const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
 
@@ -892,52 +971,22 @@
             const btn = document.getElementById('joinRoomBtn');
             btn.disabled = true;
 
-            try {
-                const roomRef = getRoomDocRef(code);
-                const snap = await getDoc(roomRef);
-
-                if (!snap.exists()) {
-                    showToast('الغرفة غير موجودة! تأكد من الرمز.', 'error');
-                    return;
+            connectGuestToHost(
+                code,
+                name,
+                () => {
+                    btn.disabled = false;
+                    enterRoom(code);
+                },
+                (reason) => {
+                    btn.disabled = false;
+                    showToast(reason, 'error');
                 }
-
-                const data = snap.data();
-                const playerCount = Object.keys(data.players || {}).length;
-
-                if (!data.players[currentUser.uid]) {
-                    if (data.status !== 'lobby') {
-                        showToast('اللعبة بدأت بالفعل في هذه الغرفة!', 'error');
-                        return;
-                    }
-                    if (playerCount >= 15) {
-                        showToast('الغرفة ممتلئة (الحد الأقصى 15 لاعب)!', 'error');
-                        return;
-                    }
-
-                    await updateDoc(roomRef, {
-                        [`players.${currentUser.uid}`]: {
-                            uid: currentUser.uid,
-                            name: name,
-                            role: null,
-                            alive: true,
-                            isBot: false,
-                            joinedAt: Date.now(),
-                            lastProtected: null
-                        }
-                    });
-                }
-
-                enterRoom(code);
-            } catch (err) {
-                console.error(err);
-                showToast('حدث خطأ أثناء الدخول للغرفة', 'error');
-            } finally {
-                btn.disabled = false;
-            }
+            );
         });
 
-        async function handleAddBot() {
-            if (!roomData || roomData.hostId !== currentUser.uid || roomData.status !== 'lobby') return;
+        function handleAddBot() {
+            if (!roomData || !isCurrentUserHost() || roomData.status !== 'lobby') return;
             const currentPlayers = Object.values(roomData.players || {});
             if (currentPlayers.length >= 15) {
                 showToast('وصلت للحد الأقصى من اللاعبين (15)!', 'error');
@@ -956,17 +1005,17 @@
             const botUid = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
             customInput.value = '';
-            await updateDoc(getRoomDocRef(currentRoomCode), {
-                [`players.${botUid}`]: {
-                    uid: botUid,
-                    name: `${botName} 🤖`,
-                    role: null,
-                    alive: true,
-                    isBot: true,
-                    joinedAt: Date.now(),
-                    lastProtected: null
-                }
-            });
+            roomData.players[botUid] = {
+                uid: botUid,
+                name: `${botName} 🤖`,
+                role: null,
+                alive: true,
+                isBot: true,
+                joinedAt: Date.now(),
+                lastProtected: null,
+                sniperBulletUsed: false
+            };
+            broadcastRoomState();
         }
 
         document.getElementById('addBotBtn').addEventListener('click', handleAddBot);
@@ -982,14 +1031,16 @@
             const qrContainer = document.getElementById('qrcodeContainer');
             qrContainer.innerHTML = '';
             const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
-            new QRCode(qrContainer, {
-                text: inviteUrl,
-                width: 150,
-                height: 150,
-                colorDark: "#0f172a",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.M
-            });
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(qrContainer, {
+                    text: inviteUrl,
+                    width: 150,
+                    height: 150,
+                    colorDark: "#0f172a",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
 
             document.getElementById('copyInviteLinkBtn').onclick = () => {
                 const tempInput = document.createElement('input');
@@ -1002,65 +1053,51 @@
                 playSound('click');
             };
 
-            if (roomUnsubscribe) roomUnsubscribe();
-            roomUnsubscribe = onSnapshot(getRoomDocRef(code), (docSnap) => {
-                if (!docSnap.exists()) {
-                    showToast('تم إغلاق الغرفة.', 'error');
-                    leaveRoomCleanup();
-                    return;
-                }
-                roomData = docSnap.data();
-                renderRoomState();
-            }, (error) => {
-                console.error("Snapshot error:", error);
-            });
+            renderRoomState();
         }
 
         document.getElementById('leaveRoomBtn').addEventListener('click', () => {
-            showConfirm('مغادرة الغرفة', 'هل أنت متأكد من مغادرة الغرفة الحالية؟', async () => {
-                if (currentRoomCode && currentUser && roomData) {
-                    try {
-                        const roomRef = getRoomDocRef(currentRoomCode);
-                        if (roomData.status === 'lobby') {
-                            const remainingHumans = Object.values(roomData.players).filter(p => p.uid !== currentUser.uid && !p.isBot);
-                            const updates = { [`players.${currentUser.uid}`]: deleteField() };
-                            if (roomData.hostId === currentUser.uid && remainingHumans.length > 0) {
-                                updates.hostId = remainingHumans[0].uid;
-                            }
-                            await updateDoc(roomRef, updates);
-                        } else if (roomData.players[currentUser.uid]) {
-                            await updateDoc(roomRef, {
-                                [`players.${currentUser.uid}.alive`]: false
-                            });
-                        }
-                    } catch (e) {}
+            showConfirm('مغادرة الغرفة', 'هل أنت متأكد من مغادرة الغرفة الحالية؟', () => {
+                if (currentRoomCode && myPeerId && roomData) {
+                    if (isCurrentUserHost()) {
+                        showToast('تم إغلاق الغرفة لأنك المضيف.', 'info');
+                    } else if (hostConnection && hostConnection.open) {
+                        hostConnection.send({ type: 'LEAVE_ROOM', clientId: myPeerId });
+                    }
                 }
                 leaveRoomCleanup();
             });
         });
 
         function leaveRoomCleanup() {
-            if (roomUnsubscribe) {
-                roomUnsubscribe();
-                roomUnsubscribe = null;
-            }
             if (roleHideTimeout) {
                 clearTimeout(roleHideTimeout);
                 roleHideTimeout = null;
             }
+            if (hostConnection) {
+                try { hostConnection.close(); } catch (e) {}
+                hostConnection = null;
+            }
+            Object.values(guestConnections).forEach(conn => {
+                try { conn.close(); } catch (e) {}
+            });
+            guestConnections = {};
+            if (peer) {
+                try { peer.destroy(); } catch (e) {}
+                peer = null;
+            }
+
             currentRoomCode = null;
             roomData = null;
+            isHostSession = false;
             isRoleRevealed = false;
             lastAnnouncedPhase = null;
             botsExecutedForPhase = null;
             phaseTransitionLock = false;
-            document.getElementById('appBody').className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night';
+            document.getElementById('appBody').className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night text-slate-100';
             switchScreen('homeScreen');
         }
 
-        // ==========================================
-        // 6. LOBBY SETTINGS & RENDERING
-        // ==========================================
         function calculateBalancedRoles(playerCount) {
             if (playerCount <= 5) return { mafia: 1, doctor: 1, detective: 1, sniper: 0, goodboy: 0 };
             if (playerCount <= 7) return { mafia: 2, doctor: 1, detective: 1, sniper: 1, goodboy: 0 };
@@ -1068,22 +1105,22 @@
             return { mafia: 3, doctor: 1, detective: 1, sniper: 1, goodboy: 1 };
         }
 
-        document.getElementById('autoBalanceCheck').addEventListener('change', async (e) => {
-            if (!roomData || roomData.hostId !== currentUser.uid) return;
+        document.getElementById('autoBalanceCheck').addEventListener('change', (e) => {
+            if (!roomData || !isCurrentUserHost()) return;
             const auto = e.target.checked;
             const count = Object.keys(roomData.players).length;
             const balanced = calculateBalancedRoles(count);
-            const newSettings = auto
+            roomData.settings = auto
                 ? { ...roomData.settings, autoBalance: true, ...balanced }
                 : { ...roomData.settings, autoBalance: false };
-            await updateDoc(getRoomDocRef(currentRoomCode), { settings: newSettings });
+            broadcastRoomState();
         });
 
         document.querySelectorAll('.role-adj-btn').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                if (!roomData || roomData.hostId !== currentUser.uid || roomData.settings.autoBalance) return;
+            btn.addEventListener('click', () => {
+                if (!roomData || !isCurrentUserHost() || roomData.settings.autoBalance) return;
                 const role = btn.dataset.role;
-                const delta = parseInt(btn.dataset.delta);
+                const delta = parseInt(btn.dataset.delta, 10);
                 const s = {
                     mafia: 1,
                     doctor: 1,
@@ -1105,15 +1142,16 @@
                     return;
                 }
                 playSound('click');
-                await updateDoc(getRoomDocRef(currentRoomCode), { settings: s });
+                roomData.settings = s;
+                broadcastRoomState();
             });
         });
 
         function renderLobby() {
             switchScreen('lobbyScreen');
-            document.getElementById('appBody').className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night';
+            document.getElementById('appBody').className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night text-slate-100';
 
-            const isHost = roomData.hostId === currentUser.uid;
+            const isHost = isCurrentUserHost();
             const playersArray = Object.values(roomData.players || {}).sort((a, b) => a.joinedAt - b.joinedAt);
             const count = playersArray.length;
 
@@ -1123,7 +1161,7 @@
             const listEl = document.getElementById('lobbyPlayersList');
             listEl.innerHTML = '';
             playersArray.forEach(p => {
-                const isMe = p.uid === currentUser.uid;
+                const isMe = p.uid === myPeerId;
                 const isRoomHost = p.uid === roomData.hostId;
                 const card = document.createElement('div');
                 card.className = `px-3 py-2.5 rounded-xl border flex items-center justify-between text-xs font-bold ${isMe ? 'bg-amber-500/10 border-amber-500/40 text-amber-300' : 'bg-slate-950/80 border-slate-800 text-slate-200'}`;
@@ -1132,17 +1170,16 @@
                         <i class="fa-solid ${isRoomHost ? 'fa-crown text-amber-400' : p.isBot ? 'fa-robot text-indigo-400' : 'fa-user-secret text-slate-500'}"></i>
                         <span class="truncate">${p.name} ${isMe ? '(أنت)' : ''}</span>
                     </div>
-                    ${isHost && p.isBot ? `<button class="remove-bot-btn text-rose-400 hover:text-rose-300 px-1" data-uid="${p.uid}" title="حذف البوت"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                    ${isHost && p.isBot ? `<button type="button" class="remove-bot-btn text-rose-400 hover:text-rose-300 px-1" data-uid="${p.uid}" title="حذف البوت"><i class="fa-solid fa-xmark"></i></button>` : ''}
                 `;
                 listEl.appendChild(card);
             });
 
             document.querySelectorAll('.remove-bot-btn').forEach(btn => {
-                btn.onclick = async () => {
+                btn.onclick = () => {
                     const botUid = btn.dataset.uid;
-                    await updateDoc(getRoomDocRef(currentRoomCode), {
-                        [`players.${botUid}`]: deleteField()
-                    });
+                    delete roomData.players[botUid];
+                    broadcastRoomState();
                 };
             });
 
@@ -1193,11 +1230,8 @@
             }
         }
 
-        // ==========================================
-        // 7. START GAME & RANDOM ROLE DISTRIBUTION
-        // ==========================================
-        document.getElementById('startGameBtn').addEventListener('click', async () => {
-            if (!roomData || roomData.hostId !== currentUser.uid) return;
+        document.getElementById('startGameBtn').addEventListener('click', () => {
+            if (!roomData || !isCurrentUserHost()) return;
             const playerIds = Object.keys(roomData.players || {});
             const count = playerIds.length;
             if (count < 4) return;
@@ -1244,7 +1278,8 @@
                     ...roomData.players[uid],
                     role: rolesPool[index],
                     alive: true,
-                    lastProtected: null
+                    lastProtected: null,
+                    sniperBulletUsed: false
                 };
                 if (roomData.players[uid].isBot) {
                     initialRoleRevealReady[uid] = true;
@@ -1252,11 +1287,13 @@
             });
 
             phaseTransitionLock = false;
-            await updateDoc(getRoomDocRef(currentRoomCode), {
+            roomData = {
+                ...roomData,
                 status: 'playing',
                 phase: 'role_reveal',
                 round: 1,
                 players: updatedPlayers,
+                goodboyTarget: null,
                 roleRevealReady: initialRoleRevealReady,
                 nightActions: {
                     mafiaVotes: {},
@@ -1268,12 +1305,10 @@
                 },
                 dayVotes: {},
                 winner: null
-            });
+            };
+            broadcastRoomState();
         });
 
-        // ==========================================
-        // 8. SECRET ROLE CARD (Auto-Hide after 4s)
-        // ==========================================
         document.getElementById('secretRoleCard').addEventListener('click', () => {
             isRoleRevealed = !isRoleRevealed;
             playSound('click');
@@ -1297,8 +1332,8 @@
         });
 
         function updateSecretRoleCardUI() {
-            if (!roomData || !roomData.players[currentUser.uid]) return;
-            const me = roomData.players[currentUser.uid];
+            if (!roomData || !roomData.players[myPeerId]) return;
+            const me = roomData.players[myPeerId];
             const roleInfo = ROLES_INFO[me.role] || ROLES_INFO.villager;
 
             document.getElementById('roleHiddenState').classList.toggle('hidden', isRoleRevealed);
@@ -1338,9 +1373,6 @@
             }
         }
 
-        // ==========================================
-        // 9. REAL-TIME PHASE RENDERING & BOT AI
-        // ==========================================
         function renderRoomState() {
             if (!roomData) return;
 
@@ -1361,8 +1393,8 @@
             switchScreen('gameScreen');
             updateSecretRoleCardUI();
 
-            const me = roomData.players[currentUser.uid];
-            const isHost = roomData.hostId === currentUser.uid;
+            const me = roomData.players[myPeerId];
+            const isHost = isCurrentUserHost();
             const phaseKey = `${roomData.round}-${roomData.phase}`;
 
             if (lastAnnouncedPhase !== phaseKey) {
@@ -1394,41 +1426,41 @@
             });
 
             if (roomData.phase === 'role_reveal') {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night text-slate-100';
                 phaseIconBox.className = 'w-10 h-10 rounded-xl bg-amber-950 border border-amber-500/30 text-amber-400 flex items-center justify-center text-lg';
                 phaseIconBox.innerHTML = '<i class="fa-solid fa-eye"></i>';
                 phaseTitle.textContent = 'كشف الأدوار';
                 renderRoleRevealPhase();
             } else if (roomData.phase === 'night') {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-night text-slate-100';
                 phaseIconBox.className = 'w-10 h-10 rounded-xl bg-indigo-950 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-lg';
                 phaseIconBox.innerHTML = '<i class="fa-solid fa-moon"></i>';
                 phaseTitle.textContent = 'مرحلة الليل';
                 document.getElementById('hostForceBtnLabel').textContent = 'إنهاء الليل يدوياً (في حال تأخر أحد)';
                 renderNightPhase(me);
             } else if (roomData.phase === 'morning') {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day text-slate-100';
                 phaseIconBox.className = 'w-10 h-10 rounded-xl bg-amber-950 border border-amber-500/30 text-amber-400 flex items-center justify-center text-lg';
                 phaseIconBox.innerHTML = '<i class="fa-solid fa-sun"></i>';
                 phaseTitle.textContent = 'تقرير الصباح';
                 phaseProgress.textContent = 'إعلان الأحداث';
                 renderMorningPhase();
             } else if (roomData.phase === 'day_discussion') {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day text-slate-100';
                 phaseIconBox.className = 'w-10 h-10 rounded-xl bg-orange-950 border border-orange-500/30 text-orange-400 flex items-center justify-center text-lg';
                 phaseIconBox.innerHTML = '<i class="fa-solid fa-comments"></i>';
                 phaseTitle.textContent = 'النقاش الحر';
                 phaseProgress.textContent = 'بدون مؤقت';
                 renderDayDiscussionPhase();
             } else if (roomData.phase === 'day') {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day text-slate-100';
                 phaseIconBox.className = 'w-10 h-10 rounded-xl bg-rose-950 border border-rose-500/30 text-rose-400 flex items-center justify-center text-lg';
                 phaseIconBox.innerHTML = '<i class="fa-solid fa-check-to-slot"></i>';
                 phaseTitle.textContent = 'التصويت النهاري';
                 document.getElementById('hostForceBtnLabel').textContent = 'إنهاء التصويت وإعلان النتيجة (للمضيف)';
                 renderDayPhase(me);
             } else if (roomData.phase === 'vote_result') {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-blood';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-blood text-slate-100';
                 phaseIconBox.className = 'w-10 h-10 rounded-xl bg-rose-950 border border-rose-500/30 text-rose-400 flex items-center justify-center text-lg';
                 phaseIconBox.innerHTML = '<i class="fa-solid fa-gavel"></i>';
                 phaseTitle.textContent = 'نتيجة التصويت';
@@ -1449,7 +1481,7 @@
             document.getElementById('phaseProgressDisplay').textContent = `جاهز: ${readyCount} / ${allPlayers.length}`;
 
             const btn = document.getElementById('readyForNightBtn');
-            const amIReady = Boolean(readyMap[currentUser.uid]);
+            const amIReady = Boolean(readyMap[myPeerId]);
             if (amIReady) {
                 btn.disabled = true;
                 btn.className = 'w-full py-3.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold text-sm flex items-center justify-center gap-2';
@@ -1458,85 +1490,87 @@
                 btn.disabled = false;
                 btn.className = 'w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2';
                 btn.innerHTML = `<i class="fa-solid fa-check-circle"></i><span>عرفت دوري • جاهز لبدء الليل</span>`;
-                btn.onclick = async () => {
+                btn.onclick = () => {
                     playSound('click');
-                    await updateDoc(getRoomDocRef(currentRoomCode), {
-                        [`roleRevealReady.${currentUser.uid}`]: true
-                    });
+                    sendActionToHost('ROLE_REVEAL_READY');
                 };
             }
         }
 
         function triggerBotActionsForCurrentPhase() {
-            if (!roomData) return;
+            if (!roomData || !isCurrentUserHost()) return;
             const alivePlayers = Object.values(roomData.players).filter(p => p.alive);
             const aliveBots = alivePlayers.filter(p => p.isBot);
             if (aliveBots.length === 0) return;
 
-            setTimeout(async () => {
-                if (!roomData || roomData.status !== 'playing') return;
-                const roomRef = getRoomDocRef(currentRoomCode);
-                const updates = {};
+            setTimeout(() => {
+                if (!roomData || roomData.status !== 'playing' || !isCurrentUserHost()) return;
+                let changed = false;
 
                 if (roomData.phase === 'night') {
                     aliveBots.forEach(bot => {
-                        updates[`nightActions.confirmedPlayers.${bot.uid}`] = true;
+                        roomData.nightActions.confirmedPlayers[bot.uid] = true;
+                        changed = true;
                         if (bot.role === 'mafia') {
                             const nonMafia = alivePlayers.filter(p => p.role !== 'mafia');
                             if (nonMafia.length > 0) {
                                 const pick = nonMafia[Math.floor(Math.random() * nonMafia.length)];
-                                updates[`nightActions.mafiaVotes.${bot.uid}`] = pick.uid;
+                                roomData.nightActions.mafiaVotes[bot.uid] = pick.uid;
                             }
                         } else if (bot.role === 'doctor') {
                             const validTargets = alivePlayers.filter(p => p.uid !== bot.lastProtected);
                             if (validTargets.length > 0) {
                                 const pick = validTargets[Math.floor(Math.random() * validTargets.length)];
-                                updates['nightActions.doctorTarget'] = pick.uid;
+                                roomData.nightActions.doctorTarget = pick.uid;
                             }
                         } else if (bot.role === 'detective') {
                             const others = alivePlayers.filter(p => p.uid !== bot.uid);
                             if (others.length > 0) {
                                 const pick = others[Math.floor(Math.random() * others.length)];
-                                updates['nightActions.detectiveTarget'] = pick.uid;
+                                roomData.nightActions.detectiveTarget = pick.uid;
                             }
                         } else if (bot.role === 'sniper') {
-                            if (Math.random() < 0.5) {
-                                updates['nightActions.sniperTarget'] = 'HOLD';
+                            if (bot.sniperBulletUsed || Math.random() < 0.55) {
+                                roomData.nightActions.sniperTarget = 'HOLD';
                             } else {
                                 const others = alivePlayers.filter(p => p.uid !== bot.uid);
                                 if (others.length > 0) {
                                     const pick = others[Math.floor(Math.random() * others.length)];
-                                    updates['nightActions.sniperTarget'] = pick.uid;
+                                    roomData.nightActions.sniperTarget = pick.uid;
                                 }
+                            }
+                        } else if (bot.role === 'goodboy') {
+                            const others = alivePlayers.filter(p => p.uid !== bot.uid);
+                            if (others.length > 0) {
+                                const pick = others[Math.floor(Math.random() * others.length)];
+                                roomData.goodboyTarget = pick.uid;
+                                roomData.nightActions.villagerDecoys[bot.uid] = pick.uid;
                             }
                         } else {
                             const others = alivePlayers.filter(p => p.uid !== bot.uid);
                             if (others.length > 0) {
                                 const pick = others[Math.floor(Math.random() * others.length)];
-                                updates[`nightActions.villagerDecoys.${bot.uid}`] = pick.uid;
+                                roomData.nightActions.villagerDecoys[bot.uid] = pick.uid;
                             }
                         }
                     });
-                    if (Object.keys(updates).length > 0) {
-                        await updateDoc(roomRef, updates);
-                    }
+                    if (changed) broadcastRoomState();
                 } else if (roomData.phase === 'day') {
                     aliveBots.forEach(bot => {
                         const others = alivePlayers.filter(p => p.uid !== bot.uid);
                         if (others.length > 0) {
                             const pick = others[Math.floor(Math.random() * others.length)];
-                            updates[`dayVotes.${bot.uid}`] = pick.uid;
+                            roomData.dayVotes[bot.uid] = pick.uid;
+                            changed = true;
                         }
                     });
-                    if (Object.keys(updates).length > 0) {
-                        await updateDoc(roomRef, updates);
-                    }
+                    if (changed) broadcastRoomState();
                 }
             }, 1500);
         }
 
         function checkAutoProgressionConditions() {
-            if (!roomData || roomData.hostId !== currentUser.uid || phaseTransitionLock) return;
+            if (!roomData || !isCurrentUserHost() || phaseTransitionLock) return;
 
             if (roomData.phase === 'role_reveal') {
                 const allPlayers = Object.values(roomData.players || {});
@@ -1565,9 +1599,6 @@
             }
         }
 
-        // ==========================================
-        // 10. NIGHT PHASE UI & ACTIONS
-        // ==========================================
         function renderNightPhase(me) {
             const ui = document.getElementById('nightPhaseUI');
             ui.classList.remove('hidden');
@@ -1625,28 +1656,36 @@
                         : `نتيجة الفحص: ${targetPlayer.name} بريء 🟢`;
                 }
             } else if (me.role === 'sniper') {
-                titleEl.textContent = 'مهمة القناص: صوب بندقيتك بحذر';
-                subEl.textContent = 'إذا قنصت مافيا يُقتل فوراً، أما إذا قنصت بريئاً فستُقتل أنت معه!';
-                mySelectedTarget = nightActions.sniperTarget || null;
-                sniperHoldBtn.classList.remove('hidden');
-                const isHolding = mySelectedTarget === 'HOLD';
-                sniperHoldBtn.className = `w-full py-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-2 ${
-                    isHolding
-                        ? 'bg-purple-600/30 border-purple-400 text-white'
-                        : 'bg-purple-950/50 hover:bg-purple-900/50 border-purple-500/40 text-purple-200'
-                }`;
-                sniperHoldBtn.innerHTML = isHolding
-                    ? '<i class="fa-solid fa-check"></i><span>تم اختيار: عدم إطلاق النار الليلة ✓</span>'
-                    : '<i class="fa-solid fa-pause"></i><span>عدم إطلاق النار الليلة (تأكيد الجاهزية)</span>';
-                sniperHoldBtn.onclick = async () => {
-                    playSound('click');
-                    await updateDoc(getRoomDocRef(currentRoomCode), {
-                        'nightActions.sniperTarget': 'HOLD',
-                        [`nightActions.confirmedPlayers.${me.uid}`]: true
-                    });
-                };
+                if (me.sniperBulletUsed) {
+                    titleEl.textContent = 'مواطن عادي (استنفدت طلقتك)';
+                    subEl.textContent = 'أصبحت مواطناً عادياً بعد إطلاق طلقتك الوحيدة؛ اختر أي شخص تشك به لتأكيد جاهزيتك للصباح.';
+                    decoyNotice.classList.remove('hidden');
+                    mySelectedTarget = (nightActions.villagerDecoys || {})[me.uid] || null;
+                } else {
+                    titleEl.textContent = 'مهمة القناص: طلقة واحدة في الجيم';
+                    subEl.textContent = 'يمكنك إطلاق طلقتك أو تأجيلها. بعد إطلاق الطلقة تكمل كمواطن عادي بدون قدرات.';
+                    mySelectedTarget = nightActions.sniperTarget || null;
+                    sniperHoldBtn.classList.remove('hidden');
+                    const isHolding = mySelectedTarget === 'HOLD';
+                    sniperHoldBtn.className = `w-full py-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-2 ${
+                        isHolding
+                            ? 'bg-purple-600/30 border-purple-400 text-white'
+                            : 'bg-purple-950/50 hover:bg-purple-900/50 border-purple-500/40 text-purple-200'
+                    }`;
+                    sniperHoldBtn.innerHTML = isHolding
+                        ? '<i class="fa-solid fa-check"></i><span>تم تأجيل الطلقة هذه الليلة ✓</span>'
+                        : '<i class="fa-solid fa-pause"></i><span>تأجيل الطلقة لليلة قادمة (تأكيد الجاهزية)</span>';
+                    sniperHoldBtn.onclick = () => {
+                        playSound('click');
+                        sendActionToHost('NIGHT_ACTION', { targetUid: 'HOLD' });
+                    };
+                }
+            } else if (me.role === 'goodboy') {
+                titleEl.textContent = 'الولد الصالح: اختر من يرافقك إذا متّ';
+                subEl.textContent = 'إذا قُتلت الليلة أو أُقصيت في النهار سيُقتل الشخص الذي اخترته معك!';
+                mySelectedTarget = roomData.goodboyTarget || (nightActions.villagerDecoys || {})[me.uid] || null;
             } else {
-                titleEl.textContent = me.role === 'goodboy' ? 'ليلة الولد الصالح: راقب المشتبه بهم' : 'تأمل في شوارع المدينة...';
+                titleEl.textContent = 'تأمل في شوارع المدينة...';
                 subEl.textContent = 'اختر أكثر شخص تشك به لتأكيد جاهزيتك للصباح.';
                 decoyNotice.classList.remove('hidden');
                 mySelectedTarget = (nightActions.villagerDecoys || {})[me.uid] || null;
@@ -1654,8 +1693,9 @@
 
             alivePlayers.forEach(target => {
                 if (me.role === 'mafia' && target.role === 'mafia') return;
-                if ((me.role === 'detective' || me.role === 'sniper') && target.uid === me.uid) return;
+                if ((me.role === 'detective' || (me.role === 'sniper' && !me.sniperBulletUsed) || me.role === 'goodboy') && target.uid === me.uid) return;
                 const doctorBlocked = (me.role === 'doctor' && me.lastProtected === target.uid);
+                const isPostShotSniper = (me.role === 'sniper' && me.sniperBulletUsed);
                 const isSelected = mySelectedTarget === target.uid;
 
                 let mafiaVotersNames = [];
@@ -1668,6 +1708,7 @@
                 }
 
                 const btn = document.createElement('button');
+                btn.type = 'button';
                 btn.disabled = doctorBlocked || (me.role === 'detective' && mySelectedTarget !== null);
                 btn.className = `w-full p-3.5 rounded-xl border text-right flex items-center justify-between transition ${
                     isSelected
@@ -1689,44 +1730,24 @@
                         </div>
                     </div>
                     <span class="text-xs font-bold ${isSelected ? 'text-amber-400' : 'text-slate-500'}">
-                        ${isSelected ? 'تم التأكيد ✓' : me.role === 'sniper' ? 'قنص 🎯' : 'اختر'}
+                        ${isSelected ? 'تم التأكيد ✓' : isPostShotSniper ? 'تأكيد (مواطن)' : (me.role === 'sniper' && !me.sniperBulletUsed) ? 'إطلاق الطلقة 🎯' : me.role === 'goodboy' ? 'تحديد المرافق' : 'اختر'}
                     </span>
                 `;
 
-                btn.onclick = async () => {
+                btn.onclick = () => {
                     playSound('click');
-                    const roomRef = getRoomDocRef(currentRoomCode);
-                    const updates = {
-                        [`nightActions.confirmedPlayers.${me.uid}`]: true
-                    };
-                    if (me.role === 'mafia') {
-                        updates[`nightActions.mafiaVotes.${me.uid}`] = target.uid;
-                    } else if (me.role === 'doctor') {
-                        updates['nightActions.doctorTarget'] = target.uid;
-                    } else if (me.role === 'detective') {
-                        if (!mySelectedTarget) {
-                            updates['nightActions.detectiveTarget'] = target.uid;
-                        }
-                    } else if (me.role === 'sniper') {
-                        updates['nightActions.sniperTarget'] = target.uid;
-                    } else {
-                        updates[`nightActions.villagerDecoys.${me.uid}`] = target.uid;
-                    }
-                    await updateDoc(roomRef, updates);
+                    sendActionToHost('NIGHT_ACTION', { targetUid: target.uid });
                 };
 
                 gridEl.appendChild(btn);
             });
         }
 
-        // ==========================================
-        // 11. MORNING, DAY DISCUSSION, VOTING & RESULT PHASES
-        // ==========================================
         function renderMorningPhase() {
             const ui = document.getElementById('morningPhaseUI');
             ui.classList.remove('hidden');
 
-            const isHost = roomData.hostId === currentUser.uid;
+            const isHost = isCurrentUserHost();
             document.getElementById('morningHostBtnBox').classList.toggle('hidden', !isHost);
             document.getElementById('startDiscussionBtn').onclick = () => {
                 playSound('click');
@@ -1760,7 +1781,7 @@
 
         function renderDayDiscussionPhase() {
             document.getElementById('dayDiscussionPhaseUI').classList.remove('hidden');
-            const isHost = roomData.hostId === currentUser.uid;
+            const isHost = isCurrentUserHost();
             document.getElementById('discussionHostBtnBox').classList.toggle('hidden', !isHost);
             document.getElementById('discussionGuestWaitText').classList.toggle('hidden', isHost);
 
@@ -1784,6 +1805,40 @@
 
             document.getElementById('goodboyVoteNotice').classList.toggle('hidden', !(me && me.alive && me.role === 'goodboy'));
 
+            if (me && me.alive && me.role === 'goodboy') {
+                const gbBox = document.createElement('div');
+                gbBox.className = 'p-3 rounded-2xl bg-teal-950/50 border border-teal-600/40 space-y-2';
+                const currentMarked = roomData.goodboyTarget && playersAliveOrInRoom(roomData.goodboyTarget)
+                    ? roomData.players[roomData.goodboyTarget]?.name
+                    : 'لم يتم التحديد بعد';
+                gbBox.innerHTML = `
+                    <div class="text-xs font-black text-teal-300 flex items-center justify-between">
+                        <span><i class="fa-solid fa-hand-fist ml-1"></i> من يخرج معك إذا أُقصيت بالتصويت؟</span>
+                        <span class="text-[11px] text-teal-200">${currentMarked || ''}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5" id="goodboyQuickMarkList"></div>
+                `;
+                gridEl.appendChild(gbBox);
+
+                const quickList = gbBox.querySelector('#goodboyQuickMarkList');
+                alivePlayers.filter(p => p.uid !== me.uid).forEach(cand => {
+                    const mBtn = document.createElement('button');
+                    mBtn.type = 'button';
+                    const isMarked = roomData.goodboyTarget === cand.uid;
+                    mBtn.className = `px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                        isMarked
+                            ? 'bg-teal-500 text-slate-950 border-teal-300'
+                            : 'bg-slate-900/90 hover:bg-slate-800 text-teal-200 border-teal-700/40'
+                    }`;
+                    mBtn.textContent = isMarked ? `${cand.name} ✓` : cand.name;
+                    mBtn.onclick = () => {
+                        playSound('click');
+                        sendActionToHost('GOODBOY_MARK', { targetUid: cand.uid });
+                    };
+                    quickList.appendChild(mBtn);
+                });
+            }
+
             const voteCounts = {};
             let skipCount = 0;
             let totalVotedCount = 0;
@@ -1791,7 +1846,7 @@
                 const voter = roomData.players[voterUid];
                 if (voter?.alive) {
                     totalVotedCount++;
-                    const weight = voter.role === 'goodboy' ? 2 : 1;
+                    const weight = 1;
                     if (targetUid === 'SKIP') skipCount += weight;
                     else voteCounts[targetUid] = (voteCounts[targetUid] || 0) + weight;
                 }
@@ -1811,10 +1866,12 @@
                     .filter(([vUid, tUid]) => tUid === target.uid && roomData.players[vUid]?.alive)
                     .map(([vUid]) => {
                         const vPlayer = roomData.players[vUid];
-                        return vPlayer.role === 'goodboy' ? `${vPlayer.name} (×2)` : vPlayer.name;
-                    });
+                        return vPlayer ? vPlayer.name : '';
+                    })
+                    .filter(Boolean);
 
                 const btn = document.createElement('button');
+                btn.type = 'button';
                 btn.disabled = !canVote;
                 btn.className = `w-full p-3.5 rounded-xl border text-right flex items-center justify-between transition ${
                     isMyChoice
@@ -1830,7 +1887,7 @@
                             <i class="fa-solid ${isMyChoice ? 'fa-check-to-slot' : 'fa-user'}"></i>
                         </div>
                         <div>
-                            <div class="font-bold text-sm">${target.name} ${target.uid === currentUser.uid ? '(أنت)' : ''}</div>
+                            <div class="font-bold text-sm">${target.name} ${target.uid === myPeerId ? '(أنت)' : ''}</div>
                             ${votersList.length > 0 ? `<div class="text-[10px] text-rose-300">صوّت له: ${votersList.join('، ')}</div>` : ''}
                         </div>
                     </div>
@@ -1839,12 +1896,10 @@
                     </div>
                 `;
 
-                btn.onclick = async () => {
+                btn.onclick = () => {
                     if (!canVote) return;
                     playSound('click');
-                    await updateDoc(getRoomDocRef(currentRoomCode), {
-                        [`dayVotes.${me.uid}`]: target.uid
-                    });
+                    sendActionToHost('DAY_VOTE', { targetUid: target.uid });
                 };
 
                 gridEl.appendChild(btn);
@@ -1858,12 +1913,10 @@
                     ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                     : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
             }`;
-            skipBtn.onclick = async () => {
+            skipBtn.onclick = () => {
                 if (!canVote) return;
                 playSound('click');
-                await updateDoc(getRoomDocRef(currentRoomCode), {
-                    [`dayVotes.${me.uid}`]: 'SKIP'
-                });
+                sendActionToHost('DAY_VOTE', { targetUid: 'SKIP' });
             };
         }
 
@@ -1871,7 +1924,7 @@
             const ui = document.getElementById('voteResultPhaseUI');
             ui.classList.remove('hidden');
 
-            const isHost = roomData.hostId === currentUser.uid;
+            const isHost = isCurrentUserHost();
             document.getElementById('voteResultHostBtnBox').classList.toggle('hidden', !isHost);
             document.getElementById('startNextNightBtn').onclick = () => {
                 playSound('click');
@@ -1892,18 +1945,14 @@
             }
         }
 
-        // ==========================================
-        // 12. HOST PHASE ENGINE & WIN CONDITIONS
-        // ==========================================
         document.getElementById('hostForceNextBtn').addEventListener('click', () => {
-            if (!roomData || roomData.hostId !== currentUser.uid) return;
+            if (!roomData || !isCurrentUserHost()) return;
             playSound('click');
             advanceGamePhase();
         });
 
-        async function advanceGamePhase() {
-            if (!roomData || roomData.hostId !== currentUser.uid) return;
-            const roomRef = getRoomDocRef(currentRoomCode);
+        function advanceGamePhase() {
+            if (!roomData || !isCurrentUserHost()) return;
             const players = JSON.parse(JSON.stringify(roomData.players));
             const currentPhase = roomData.phase;
 
@@ -1918,9 +1967,8 @@
             };
 
             if (currentPhase === 'role_reveal') {
-                await updateDoc(roomRef, {
-                    phase: 'night'
-                });
+                roomData.phase = 'night';
+                broadcastRoomState();
             } else if (currentPhase === 'night') {
                 const na = roomData.nightActions || {};
                 const mafiaVotes = na.mafiaVotes || {};
@@ -1965,24 +2013,26 @@
                 }
 
                 const aliveSniper = Object.values(players).find(p => p.role === 'sniper' && p.alive);
-                if (aliveSniper && sniperTarget && sniperTarget !== 'HOLD' && players[sniperTarget]) {
+                if (aliveSniper && !aliveSniper.sniperBulletUsed && sniperTarget && sniperTarget !== 'HOLD' && players[sniperTarget]) {
                     const shotVictim = players[sniperTarget];
-                    if (shotVictim.role === 'mafia') {
-                        if (shotVictim.alive) {
-                            shotVictim.alive = false;
-                            if (!killedUids.includes(shotVictim.uid)) killedUids.push(shotVictim.uid);
-                            reportParts.push(`أطلق القناص رصاصة قاتلة وأردى (${shotVictim.name}) صريعاً!`);
-                        }
-                    } else {
-                        if (shotVictim.alive) {
-                            shotVictim.alive = false;
-                            if (!killedUids.includes(shotVictim.uid)) killedUids.push(shotVictim.uid);
-                        }
-                        aliveSniper.alive = false;
-                        if (!killedUids.includes(aliveSniper.uid)) killedUids.push(aliveSniper.uid);
-                        reportParts.push(`أخطأ القناص (${aliveSniper.name}) وأطلق النار على البريء (${shotVictim.name}) فماتا معاً!`);
+                    players[aliveSniper.uid].sniperBulletUsed = true;
+                    players[aliveSniper.uid].role = 'villager';
+                    if (shotVictim.alive) {
+                        shotVictim.alive = false;
+                        if (!killedUids.includes(shotVictim.uid)) killedUids.push(shotVictim.uid);
                     }
+                    reportParts.push(`دوت طلقة غامضة في الليل وأسقطت (${shotVictim.name})!`);
                 }
+
+                const deadGoodboysNight = Object.values(players).filter(p => p.role === 'goodboy' && !p.alive && killedUids.includes(p.uid));
+                deadGoodboysNight.forEach(gb => {
+                    const compUid = roomData.goodboyTarget;
+                    if (compUid && compUid !== gb.uid && players[compUid] && players[compUid].alive) {
+                        players[compUid].alive = false;
+                        if (!killedUids.includes(compUid)) killedUids.push(compUid);
+                        reportParts.push(`وبحكم دور الولد الصالح (${gb.name})، أخذ معه (${players[compUid].name})!`);
+                    }
+                });
 
                 const announcement = {
                     text: reportParts.length > 0 ? reportParts.join(' • ') : 'ليلة هادئة! لم يسقط أي ضحايا الليلة الماضية.',
@@ -1992,32 +2042,24 @@
                 };
 
                 const winner = checkWinner(players);
+                roomData.players = players;
+                roomData.announcement = announcement;
                 if (winner) {
-                    await updateDoc(roomRef, {
-                        status: 'gameover',
-                        players: players,
-                        announcement: announcement,
-                        winner: winner
-                    });
-                    return;
+                    roomData.status = 'gameover';
+                    roomData.winner = winner;
+                } else {
+                    roomData.phase = 'morning';
                 }
-
-                await updateDoc(roomRef, {
-                    phase: 'morning',
-                    players: players,
-                    announcement: announcement
-                });
+                broadcastRoomState();
 
             } else if (currentPhase === 'morning') {
-                await updateDoc(roomRef, {
-                    phase: 'day_discussion'
-                });
+                roomData.phase = 'day_discussion';
+                broadcastRoomState();
 
             } else if (currentPhase === 'day_discussion') {
-                await updateDoc(roomRef, {
-                    phase: 'day',
-                    dayVotes: {}
-                });
+                roomData.phase = 'day';
+                roomData.dayVotes = {};
+                broadcastRoomState();
 
             } else if (currentPhase === 'day') {
                 const dayVotes = roomData.dayVotes || {};
@@ -2027,7 +2069,7 @@
                 Object.entries(dayVotes).forEach(([voterUid, targetUid]) => {
                     const voter = players[voterUid];
                     if (voter?.alive) {
-                        const weight = voter.role === 'goodboy' ? 2 : 1;
+                        const weight = 1;
                         if (targetUid === 'SKIP') skipVotes += weight;
                         else if (players[targetUid]?.alive) {
                             tally[targetUid] = (tally[targetUid] || 0) + weight;
@@ -2049,52 +2091,50 @@
                     }
                 });
 
-                let announcement = { text: '', killedUid: null, saved: false };
+                let announcement = { text: '', killedUid: null, killedUids: [], saved: false };
                 if (!topTarget || isTie || skipVotes >= maxVotes) {
                     announcement.text = 'لم يتفق أهل المدينة على طرد أحد اليوم (تعادل أو تخطي التصويت).';
                 } else {
                     players[topTarget].alive = false;
+                    const outUids = [topTarget];
+                    let extraMsg = '';
+                    if (players[topTarget].role === 'goodboy' && roomData.goodboyTarget && roomData.goodboyTarget !== topTarget && players[roomData.goodboyTarget]?.alive) {
+                        players[roomData.goodboyTarget].alive = false;
+                        outUids.push(roomData.goodboyTarget);
+                        extraMsg = ` وبما أنه الولد الصالح، أخذ معه (${players[roomData.goodboyTarget].name})!`;
+                    }
                     announcement.killedUid = topTarget;
-                    announcement.text = `قررت أغلبية المدينة طرد وإعدام (${players[topTarget].name})!`;
+                    announcement.killedUids = outUids;
+                    announcement.text = `قررت أغلبية المدينة طرد وإعدام (${players[topTarget].name})!${extraMsg}`;
                 }
 
                 const winner = checkWinner(players);
+                roomData.players = players;
+                roomData.announcement = announcement;
                 if (winner) {
-                    await updateDoc(roomRef, {
-                        status: 'gameover',
-                        players: players,
-                        announcement: announcement,
-                        winner: winner
-                    });
-                    return;
+                    roomData.status = 'gameover';
+                    roomData.winner = winner;
+                } else {
+                    roomData.phase = 'vote_result';
                 }
-
-                await updateDoc(roomRef, {
-                    phase: 'vote_result',
-                    players: players,
-                    announcement: announcement
-                });
+                broadcastRoomState();
 
             } else if (currentPhase === 'vote_result') {
-                await updateDoc(roomRef, {
-                    phase: 'night',
-                    round: (roomData.round || 1) + 1,
-                    nightActions: {
-                        mafiaVotes: {},
-                        doctorTarget: null,
-                        detectiveTarget: null,
-                        sniperTarget: null,
-                        villagerDecoys: {},
-                        confirmedPlayers: {}
-                    },
-                    dayVotes: {}
-                });
+                roomData.phase = 'night';
+                roomData.round = (roomData.round || 1) + 1;
+                roomData.nightActions = {
+                    mafiaVotes: {},
+                    doctorTarget: null,
+                    detectiveTarget: null,
+                    sniperTarget: null,
+                    villagerDecoys: {},
+                    confirmedPlayers: {}
+                };
+                roomData.dayVotes = {};
+                broadcastRoomState();
             }
         }
 
-        // ==========================================
-        // 13. GAME OVER & PLAY AGAIN
-        // ==========================================
         function renderGameOver() {
             switchScreen('gameOverScreen');
 
@@ -2105,14 +2145,14 @@
             const subEl = document.getElementById('winnerSubtitle');
 
             if (isTownWin) {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-day text-slate-100';
                 iconBox.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl bg-amber-500/20 text-amber-400 border-2 border-amber-500/40 shadow-lg';
                 iconBox.innerHTML = '<i class="fa-solid fa-trophy"></i>';
                 titleEl.textContent = 'فوز المواطنين!';
                 titleEl.className = 'text-3xl font-black text-amber-400 mt-1';
                 subEl.textContent = 'تم القضاء على جميع أفراد المافيا وعاد الأمان للمدينة.';
             } else {
-                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-blood';
+                bodyEl.className = 'min-h-screen flex flex-col justify-between transition-colors duration-700 noir-bg-blood text-slate-100';
                 iconBox.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl bg-rose-500/20 text-rose-500 border-2 border-rose-500/40 shadow-lg';
                 iconBox.innerHTML = '<i class="fa-solid fa-skull"></i>';
                 titleEl.textContent = 'فوز المافيا!';
@@ -2132,7 +2172,7 @@
                             <i class="fa-solid ${rInfo.icon}"></i>
                         </div>
                         <div>
-                            <div class="font-bold text-white">${p.name} ${p.uid === currentUser.uid ? '(أنت)' : ''}</div>
+                            <div class="font-bold text-white">${p.name} ${p.uid === myPeerId ? '(أنت)' : ''}</div>
                             <div class="text-[10px] ${p.alive ? 'text-emerald-400' : 'text-rose-400'}">${p.alive ? 'نجا حتى النهاية' : 'تم إقصاؤه'}</div>
                         </div>
                     </div>
@@ -2141,13 +2181,13 @@
                 listEl.appendChild(row);
             });
 
-            const isHost = roomData.hostId === currentUser.uid;
+            const isHost = isCurrentUserHost();
             document.getElementById('playAgainHostBox').classList.toggle('hidden', !isHost);
             document.getElementById('playAgainGuestText').classList.toggle('hidden', isHost);
         }
 
-        document.getElementById('playAgainBtn').addEventListener('click', async () => {
-            if (!roomData || roomData.hostId !== currentUser.uid) return;
+        document.getElementById('playAgainBtn').addEventListener('click', () => {
+            if (!roomData || !isCurrentUserHost()) return;
             playSound('click');
 
             const resetPlayers = {};
@@ -2156,15 +2196,18 @@
                     ...p,
                     role: null,
                     alive: true,
-                    lastProtected: null
+                    lastProtected: null,
+                    sniperBulletUsed: false
                 };
             });
 
-            await updateDoc(getRoomDocRef(currentRoomCode), {
+            roomData = {
+                ...roomData,
                 status: 'lobby',
                 phase: 'role_reveal',
                 round: 1,
                 players: resetPlayers,
+                goodboyTarget: null,
                 roleRevealReady: {},
                 nightActions: {
                     mafiaVotes: {},
@@ -2176,7 +2219,8 @@
                 },
                 dayVotes: {},
                 winner: null
-            });
+            };
+            broadcastRoomState();
         });
 
         window.addEventListener('DOMContentLoaded', initApp);
