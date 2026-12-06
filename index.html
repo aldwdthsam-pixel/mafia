@@ -646,8 +646,6 @@
                 localStorage.removeItem('mafia_active_session');
             } catch (e) {}
         }
-            return id;
-        }
 
         function isCurrentUserHost() {
             return Boolean(roomData && myClientId && roomData.hostId === myClientId);
@@ -1036,6 +1034,9 @@
                 tempInput.select();
                 document.execCommand('copy');
                 document.body.removeChild(tempInput);
+                showToast('تم نسخ رابط الدعوة!', 'success');
+            };
+
             const url = new URL(window.location.href);
             url.searchParams.set('room', code);
             window.history.replaceState({}, '', url.toString());
@@ -1954,6 +1955,41 @@
                     : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
             }`;
             skipBtn.onclick = () => {
+                if (!canVote) return;
+                playSound('click');
+                sendActionToHost('DAY_VOTE', { targetUid: 'SKIP' });
+            };
+        }
+
+        function renderVoteResultPhase() {
+            const ui = document.getElementById('voteResultPhaseUI');
+            ui.classList.remove('hidden');
+
+            const isHost = isCurrentUserHost();
+            document.getElementById('voteResultHostBtnBox').classList.toggle('hidden', !isHost);
+            document.getElementById('startNextNightBtn').onclick = () => {
+                playSound('click');
+                advanceGamePhase();
+            };
+
+            const ann = roomData.announcement || {};
+            document.getElementById('voteResultText').textContent = ann.text || 'انتهى التصويت.';
+
+            const roleRevealEl = document.getElementById('votedOutRoleReveal');
+            const outList = ann.killedUids || (ann.killedUid ? [ann.killedUid] : []);
+            if (outList.length > 0) {
+                roleRevealEl.classList.remove('hidden');
+                roleRevealEl.innerHTML = outList.map(uid => {
+                    const outPlayer = roomData.players[uid];
+                    if (!outPlayer) return '';
+                    const rInfo = ROLES_INFO[outPlayer.role] || ROLES_INFO.villager;
+                    return `<div class="${rInfo.colorClass}">دور ${outPlayer.name}: ${rInfo.title}</div>`;
+                }).join('');
+            } else {
+                roleRevealEl.classList.add('hidden');
+            }
+        }
+
         function renderInGameHostPlayers() {
             const container = document.getElementById('inGameHostPlayersList');
             if (!container || !roomData) return;
