@@ -8,7 +8,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <style>
         body {
@@ -443,41 +442,48 @@
 
     <!-- Footer -->
     <footer class="w-full max-w-xl mx-auto px-4 py-3 text-center text-[11px] text-slate-500">
-        مافيا أونلاين • اتصال مباشر عبر PeerJS
+        مافيا أونلاين • مزامنة فورية عبر Firebase Realtime Database
     </footer>
 
-    <!-- PeerJS Direct P2P Multiplayer Engine -->
+    <!-- Firebase Realtime Database Multiplayer Engine -->
     <script type="module">
-        const PEER_PREFIX = 'mafia-noir-room-';
-        const PEER_CONFIG = {
-            debug: 0,
-            config: {
-                iceServers: [
-                    { urls: 'stun:stun.l.google.com:19302' },
-                    { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:stun2.l.google.com:19302' },
-                    { urls: 'stun:global.stun.twilio.com:3478' },
-                    {
-                        urls: 'turn:openrelay.metered.ca:80',
-                        username: 'openrelayproject',
-                        credential: 'openrelayproject'
-                    },
-                    {
-                        urls: 'turn:openrelay.metered.ca:443',
-                        username: 'openrelayproject',
-                        credential: 'openrelayproject'
-                    }
-                ]
-            }
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
+        import {
+            getDatabase,
+            ref,
+            set,
+            get,
+            update,
+            remove,
+            onValue,
+            off
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+        // Your web app's Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDGF1JPH-NGUg1t5E_BAjxwymQd-XPokFY",
+            authDomain: "mafia-8ef45.firebaseapp.com",
+            databaseURL: "https://mafia-8ef45-default-rtdb.firebaseio.com",
+            projectId: "mafia-8ef45",
+            storageBucket: "mafia-8ef45.firebasestorage.app",
+            messagingSenderId: "791568503753",
+            appId: "1:791568503753:web:449e870c8b2e052b55ce18",
+            measurementId: "G-RCT96Y35GX"
         };
 
-        let peer = null;
-        let myPeerId = null;
+        // Initialize Firebase & Realtime Database
+        const app = initializeApp(firebaseConfig);
+        try {
+            getAnalytics(app);
+        } catch (e) {}
+        const db = getDatabase(app);
+
+        let myClientId = null;
         let isHostSession = false;
-        let hostConnection = null;
-        let guestConnections = {};
         let roomData = null;
         let currentRoomCode = null;
+        let roomListenerRef = null;
         let isRoleRevealed = false;
         let roleHideTimeout = null;
         let soundEnabled = true;
@@ -610,7 +616,7 @@
         }
 
         function getOrCreateClientId() {
-            const key = 'mafia_peer_client_id';
+            const key = 'mafia_rtdb_client_id';
             let id = sessionStorage.getItem(key);
             if (!id) {
                 id = 'p_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
@@ -620,105 +626,132 @@
         }
 
         function isCurrentUserHost() {
-            return Boolean(roomData && myPeerId && roomData.hostId === myPeerId);
+            return Boolean(roomData && myClientId && roomData.hostId === myClientId);
         }
 
         function playersAliveOrInRoom(uid) {
             return Boolean(roomData && roomData.players && roomData.players[uid]);
         }
 
-        function broadcastRoomState() {
-            if (!isHostSession || !roomData) return;
-            const payload = { type: 'ROOM_STATE', state: roomData };
-            Object.values(guestConnections).forEach(conn => {
-                if (conn && conn.open) {
-                    try {
-                        conn.send(payload);
-                    } catch (e) {
-                        console.error('Failed sending state to guest:', e);
+        function subscribeToRoom(roomCode) {
+            if (roomListenerRef) {
+                off(roomListenerRef);
+                roomListenerRef = null;
+            }
+            roomListenerRef = ref(db, `rooms/${roomCode}`);
+            onValue(roomListenerRef, (snapshot) => {
+                if (!snapshot.exists()) {
+                    if (currentRoomCode) {
+                        showToast('تم إغلاق الغرفة.', 'info');
+                        leaveRoomCleanup();
                     }
+                    return;
                 }
+                roomData = snapshot.val();
+                renderRoomState();
+            }, (error) => {
+                console.error('Realtime DB listener error:', error);
+                showToast('حدث خطأ في الاتصال بقاعدة البيانات.', 'error');
             });
-            renderRoomState();
         }
 
-        function sendActionToHost(actionType, data = {}) {
-            if (!roomData) return;
+        async function writeRoomState(nextState) {
+            if (!currentRoomCode || !nextState) return;
+            roomData = nextState;
+            try {
+                await set(ref(db, `rooms/${currentRoomCode}`), nextState);
+            } catch (err) {
+                console.error('Failed writing room state:', err);
+                showToast('تعذر حفظ التحديث، تحقق من قواعد Realtime Database.', 'error');
+            }
+        }
+
+        async function sendActionToHost(actionType, data = {}) {
+            if (!roomData || !currentRoomCode || !myClientId) return;
             if (isCurrentUserHost()) {
-                handleHostAction(myPeerId, actionType, data);
+                await handleHostAction(myClientId, actionType, data);
                 return;
             }
-            if (hostConnection && hostConnection.open) {
-                hostConnection.send({
-                    type: 'PLAYER_ACTION',
-                    senderId: myPeerId,
+            try {
+                await set(ref(db, `rooms/${currentRoomCode}/actions/${myClientId}`), {
+                    senderId: myClientId,
                     actionType,
-                    data
+                    data,
+                    ts: Date.now()
                 });
-            } else {
-                showToast('انقطع الاتصال بالمضيف، حاول إعادة الدخول.', 'error');
+            } catch (e) {
+                showToast('تعذر إرسال اختيارك، حاول مجدداً.', 'error');
             }
         }
 
-        function handleHostAction(senderId, actionType, data) {
-            if (!isHostSession || !roomData) return;
+        async function handleHostAction(senderId, actionType, data) {
+            if (!isHostSession || !roomData || !roomData.players) return;
             const sender = roomData.players[senderId];
             if (!sender) return;
 
+            const next = JSON.parse(JSON.stringify(roomData));
+            next.nightActions = next.nightActions || {
+                mafiaVotes: {},
+                doctorTarget: null,
+                detectiveTarget: null,
+                sniperTarget: null,
+                villagerDecoys: {},
+                confirmedPlayers: {}
+            };
+            next.nightActions.mafiaVotes = next.nightActions.mafiaVotes || {};
+            next.nightActions.villagerDecoys = next.nightActions.villagerDecoys || {};
+            next.nightActions.confirmedPlayers = next.nightActions.confirmedPlayers || {};
+            next.roleRevealReady = next.roleRevealReady || {};
+            next.dayVotes = next.dayVotes || {};
+
             if (actionType === 'ROLE_REVEAL_READY') {
-                roomData.roleRevealReady[senderId] = true;
-                broadcastRoomState();
+                next.roleRevealReady[senderId] = true;
             } else if (actionType === 'GOODBOY_MARK') {
                 if (!sender.alive || sender.role !== 'goodboy') return;
-                if (data.targetUid && roomData.players[data.targetUid]?.alive && data.targetUid !== senderId) {
-                    roomData.goodboyTarget = data.targetUid;
-                    broadcastRoomState();
+                if (data.targetUid && next.players[data.targetUid]?.alive && data.targetUid !== senderId) {
+                    next.goodboyTarget = data.targetUid;
                 }
             } else if (actionType === 'NIGHT_ACTION') {
-                if (!sender.alive || roomData.phase !== 'night') return;
-                roomData.nightActions.confirmedPlayers[senderId] = true;
+                if (!sender.alive || next.phase !== 'night') return;
+                next.nightActions.confirmedPlayers[senderId] = true;
 
-                if (sender.role === 'mafia' && data.targetUid && roomData.players[data.targetUid]?.alive) {
-                    roomData.nightActions.mafiaVotes[senderId] = data.targetUid;
-                } else if (sender.role === 'doctor' && data.targetUid && roomData.players[data.targetUid]?.alive && sender.lastProtected !== data.targetUid) {
-                    roomData.nightActions.doctorTarget = data.targetUid;
-                } else if (sender.role === 'detective' && data.targetUid && roomData.players[data.targetUid]?.alive && !roomData.nightActions.detectiveTarget) {
-                    roomData.nightActions.detectiveTarget = data.targetUid;
+                if (sender.role === 'mafia' && data.targetUid && next.players[data.targetUid]?.alive) {
+                    next.nightActions.mafiaVotes[senderId] = data.targetUid;
+                } else if (sender.role === 'doctor' && data.targetUid && next.players[data.targetUid]?.alive && sender.lastProtected !== data.targetUid) {
+                    next.nightActions.doctorTarget = data.targetUid;
+                } else if (sender.role === 'detective' && data.targetUid && next.players[data.targetUid]?.alive && !next.nightActions.detectiveTarget) {
+                    next.nightActions.detectiveTarget = data.targetUid;
                 } else if (sender.role === 'sniper' && !sender.sniperBulletUsed && data.targetUid) {
-                    if (data.targetUid === 'HOLD' || roomData.players[data.targetUid]?.alive) {
-                        roomData.nightActions.sniperTarget = data.targetUid;
+                    if (data.targetUid === 'HOLD' || next.players[data.targetUid]?.alive) {
+                        next.nightActions.sniperTarget = data.targetUid;
                     }
-                } else if (sender.role === 'goodboy' && data.targetUid && roomData.players[data.targetUid]?.alive && data.targetUid !== senderId) {
-                    roomData.goodboyTarget = data.targetUid;
-                    roomData.nightActions.villagerDecoys[senderId] = data.targetUid;
-                } else if (data.targetUid && roomData.players[data.targetUid]?.alive) {
-                    roomData.nightActions.villagerDecoys[senderId] = data.targetUid;
+                } else if (sender.role === 'goodboy' && data.targetUid && next.players[data.targetUid]?.alive && data.targetUid !== senderId) {
+                    next.goodboyTarget = data.targetUid;
+                    next.nightActions.villagerDecoys[senderId] = data.targetUid;
+                } else if (data.targetUid && next.players[data.targetUid]?.alive) {
+                    next.nightActions.villagerDecoys[senderId] = data.targetUid;
                 }
-                broadcastRoomState();
             } else if (actionType === 'DAY_VOTE') {
-                if (!sender.alive || roomData.phase !== 'day') return;
-                if (data.targetUid === 'SKIP' || (data.targetUid && roomData.players[data.targetUid]?.alive)) {
-                    roomData.dayVotes[senderId] = data.targetUid;
-                    broadcastRoomState();
+                if (!sender.alive || next.phase !== 'day') return;
+                if (data.targetUid === 'SKIP' || (data.targetUid && next.players[data.targetUid]?.alive)) {
+                    next.dayVotes[senderId] = data.targetUid;
                 }
             }
+
+            await writeRoomState(next);
         }
 
-        function setupHostPeer(roomCode, hostName, onReadyCallback) {
-            if (peer) {
-                try { peer.destroy(); } catch (e) {}
-            }
-            myPeerId = getOrCreateClientId();
-            const hostPeerId = `${PEER_PREFIX}${roomCode}`;
-
+        async function createHostRoom(roomCode, hostName) {
+            myClientId = getOrCreateClientId();
             isHostSession = true;
-            guestConnections = {};
-            roomData = {
+
+            const initialState = {
                 code: roomCode,
-                hostId: myPeerId,
+                hostId: myClientId,
                 status: 'lobby',
                 phase: 'role_reveal',
                 round: 1,
+                createdAt: Date.now(),
                 settings: {
                     autoBalance: false,
                     mafia: 1,
@@ -728,8 +761,8 @@
                     goodboy: 0
                 },
                 players: {
-                    [myPeerId]: {
-                        uid: myPeerId,
+                    [myClientId]: {
+                        uid: myClientId,
                         name: hostName,
                         role: null,
                         alive: true,
@@ -750,6 +783,7 @@
                     confirmedPlayers: {}
                 },
                 dayVotes: {},
+                actions: {},
                 announcement: {
                     text: '',
                     killedUid: null,
@@ -759,177 +793,54 @@
                 winner: null
             };
 
-            if (onReadyCallback) onReadyCallback();
-
-            if (typeof Peer === 'undefined') {
-                showToast('تعذر تحميل مكتبة PeerJS، تحقق من الاتصال بالإنترنت.', 'error');
-                return;
-            }
-
-            peer = new Peer(hostPeerId, PEER_CONFIG);
-
-            peer.on('open', () => {
-                broadcastRoomState();
-            });
-
-            peer.on('connection', (conn) => {
-                conn.on('open', () => {
-                    if (roomData) {
-                        conn.send({ type: 'ROOM_STATE', state: roomData });
-                    }
-                });
-                conn.on('data', (msg) => {
-                    if (!msg || !roomData) return;
-
-                    if (msg.type === 'JOIN_ROOM') {
-                        const guestId = msg.clientId;
-                        const guestName = (msg.name || 'لاعب').trim().slice(0, 16) || 'لاعب';
-                        const playerCount = Object.keys(roomData.players || {}).length;
-
-                        if (!roomData.players[guestId] && roomData.status !== 'lobby') {
-                            conn.send({ type: 'JOIN_REJECTED', reason: 'اللعبة بدأت بالفعل في هذه الغرفة!' });
-                            return;
-                        }
-                        if (!roomData.players[guestId] && playerCount >= 15) {
-                            conn.send({ type: 'JOIN_REJECTED', reason: 'الغرفة ممتلئة (الحد الأقصى 15 لاعب)!' });
-                            return;
-                        }
-
-                        conn.metadata = { clientId: guestId };
-                        guestConnections[guestId] = conn;
-
-                        if (!roomData.players[guestId]) {
-                            roomData.players[guestId] = {
-                                uid: guestId,
-                                name: guestName,
-                                role: null,
-                                alive: true,
-                                isBot: false,
-                                joinedAt: Date.now(),
-                                lastProtected: null,
-                                sniperBulletUsed: false
-                            };
-                        } else {
-                            roomData.players[guestId].name = guestName;
-                        }
-
-                        conn.send({ type: 'JOIN_ACCEPTED', state: roomData });
-                        broadcastRoomState();
-                    } else if (msg.type === 'PLAYER_ACTION') {
-                        handleHostAction(msg.senderId, msg.actionType, msg.data || {});
-                    } else if (msg.type === 'LEAVE_ROOM') {
-                        const leavingId = msg.clientId;
-                        if (leavingId && roomData.players[leavingId]) {
-                            if (roomData.status === 'lobby') {
-                                delete roomData.players[leavingId];
-                            } else {
-                                roomData.players[leavingId].alive = false;
-                            }
-                            delete guestConnections[leavingId];
-                            broadcastRoomState();
-                        }
-                    }
-                });
-
-                conn.on('close', () => {
-                    const cid = conn.metadata?.clientId;
-                    if (cid) {
-                        delete guestConnections[cid];
-                    }
-                });
-            });
-
-            peer.on('error', (err) => {
-                console.error('Host PeerJS error:', err);
-                if (err.type === 'unavailable-id') {
-                    showToast('رمز الغرفة مستخدم حالياً، جرب إنشاء غرفة جديدة.', 'error');
-                } else {
-                    showToast('مشكلة في اتصال PeerJS، تحقق من الشبكة.', 'error');
-                }
-            });
+            await set(ref(db, `rooms/${roomCode}`), initialState);
+            roomData = initialState;
+            subscribeToRoom(roomCode);
         }
 
-        function connectGuestToHost(roomCode, playerName, onSuccess, onFail) {
-            if (typeof Peer === 'undefined') {
-                if (onFail) onFail('تعذر تحميل مكتبة PeerJS.');
-                return;
-            }
-            if (peer) {
-                try { peer.destroy(); } catch (e) {}
-            }
-            myPeerId = getOrCreateClientId();
+        async function joinExistingRoom(roomCode, playerName) {
+            myClientId = getOrCreateClientId();
             isHostSession = false;
-            peer = new Peer(undefined, PEER_CONFIG);
 
-            let settled = false;
-            const timeoutId = setTimeout(() => {
-                if (!settled) {
-                    settled = true;
-                    if (onFail) onFail('تعذر الوصول إلى الغرفة! تأكد من صحة الرمز وأن المضيف متصل.');
+            const roomRef = ref(db, `rooms/${roomCode}`);
+            const snap = await get(roomRef);
+            if (!snap.exists()) {
+                throw new Error('الغرفة غير موجودة! تأكد من صحة الرمز.');
+            }
+
+            const existing = snap.val();
+            const playersMap = existing.players || {};
+            const count = Object.keys(playersMap).length;
+
+            if (!playersMap[myClientId] && existing.status !== 'lobby') {
+                throw new Error('اللعبة بدأت بالفعل في هذه الغرفة!');
+            }
+            if (!playersMap[myClientId] && count >= 15) {
+                throw new Error('الغرفة ممتلئة (الحد الأقصى 15 لاعب)!');
+            }
+
+            const updatedPlayer = playersMap[myClientId]
+                ? { ...playersMap[myClientId], name: playerName }
+                : {
+                    uid: myClientId,
+                    name: playerName,
+                    role: null,
+                    alive: true,
+                    isBot: false,
+                    joinedAt: Date.now(),
+                    lastProtected: null,
+                    sniperBulletUsed: false
+                };
+
+            await update(ref(db, `rooms/${roomCode}/players/${myClientId}`), updatedPlayer);
+            roomData = {
+                ...existing,
+                players: {
+                    ...playersMap,
+                    [myClientId]: updatedPlayer
                 }
-            }, 9000);
-
-            peer.on('open', () => {
-                const targetHostPeerId = `${PEER_PREFIX}${roomCode}`;
-                const conn = peer.connect(targetHostPeerId, { reliable: true });
-                hostConnection = conn;
-
-                conn.on('open', () => {
-                    conn.send({
-                        type: 'JOIN_ROOM',
-                        clientId: myPeerId,
-                        name: playerName
-                    });
-                });
-
-                conn.on('data', (msg) => {
-                    if (!msg) return;
-                    if (msg.type === 'JOIN_ACCEPTED') {
-                        if (!settled) {
-                            settled = true;
-                            clearTimeout(timeoutId);
-                            roomData = msg.state;
-                            if (onSuccess) onSuccess();
-                        }
-                    } else if (msg.type === 'JOIN_REJECTED') {
-                        if (!settled) {
-                            settled = true;
-                            clearTimeout(timeoutId);
-                            if (onFail) onFail(msg.reason || 'تعذر الدخول إلى الغرفة.');
-                        }
-                    } else if (msg.type === 'ROOM_STATE') {
-                        roomData = msg.state;
-                        renderRoomState();
-                    }
-                });
-
-                conn.on('close', () => {
-                    if (!settled) {
-                        settled = true;
-                        clearTimeout(timeoutId);
-                        if (onFail) onFail('تم إغلاق الاتصال بالغرفة.');
-                    } else if (currentRoomCode) {
-                        showToast('تم قطع الاتصال بالمضيف.', 'error');
-                        leaveRoomCleanup();
-                    }
-                });
-
-                conn.on('error', () => {
-                    if (!settled) {
-                        settled = true;
-                        clearTimeout(timeoutId);
-                        if (onFail) onFail('فشل الاتصال بالغرفة.');
-                    }
-                });
-            });
-
-            peer.on('error', () => {
-                if (!settled) {
-                    settled = true;
-                    clearTimeout(timeoutId);
-                    if (onFail) onFail('تعذر العثور على الغرفة! تأكد من الرمز.');
-                }
-            });
+            };
+            subscribeToRoom(roomCode);
         }
 
         function initApp() {
@@ -955,7 +866,7 @@
             return code;
         }
 
-        document.getElementById('createRoomBtn').addEventListener('click', () => {
+        document.getElementById('createRoomBtn').addEventListener('click', async () => {
             const name = document.getElementById('playerNameInput').value.trim();
             if (!name) {
                 showToast('يرجى إدخال اسمك أولاً!', 'error');
@@ -967,14 +878,19 @@
             const btn = document.getElementById('createRoomBtn');
             btn.disabled = true;
 
-            const code = generateRoomCode();
-            setupHostPeer(code, name, () => {
-                btn.disabled = false;
+            try {
+                const code = generateRoomCode();
+                await createHostRoom(code, name);
                 enterRoom(code);
-            });
+            } catch (err) {
+                console.error(err);
+                showToast('تعذر إنشاء الغرفة! تأكد من إعدادات Realtime Database.', 'error');
+            } finally {
+                btn.disabled = false;
+            }
         });
 
-        document.getElementById('joinRoomBtn').addEventListener('click', () => {
+        document.getElementById('joinRoomBtn').addEventListener('click', async () => {
             const name = document.getElementById('playerNameInput').value.trim();
             const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
 
@@ -992,21 +908,17 @@
             const btn = document.getElementById('joinRoomBtn');
             btn.disabled = true;
 
-            connectGuestToHost(
-                code,
-                name,
-                () => {
-                    btn.disabled = false;
-                    enterRoom(code);
-                },
-                (reason) => {
-                    btn.disabled = false;
-                    showToast(reason, 'error');
-                }
-            );
+            try {
+                await joinExistingRoom(code, name);
+                enterRoom(code);
+            } catch (err) {
+                showToast(err.message || 'تعذر الدخول إلى الغرفة.', 'error');
+            } finally {
+                btn.disabled = false;
+            }
         });
 
-        function handleAddBot() {
+        async function handleAddBot() {
             if (!roomData || !isCurrentUserHost() || roomData.status !== 'lobby') return;
             const currentPlayers = Object.values(roomData.players || {});
             if (currentPlayers.length >= 15) {
@@ -1026,7 +938,9 @@
             const botUid = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
             customInput.value = '';
-            roomData.players[botUid] = {
+            const next = JSON.parse(JSON.stringify(roomData));
+            next.players = next.players || {};
+            next.players[botUid] = {
                 uid: botUid,
                 name: `${botName} 🤖`,
                 role: null,
@@ -1036,7 +950,7 @@
                 lastProtected: null,
                 sniperBulletUsed: false
             };
-            broadcastRoomState();
+            await writeRoomState(next);
         }
 
         document.getElementById('addBotBtn').addEventListener('click', handleAddBot);
@@ -1078,13 +992,17 @@
         }
 
         document.getElementById('leaveRoomBtn').addEventListener('click', () => {
-            showConfirm('مغادرة الغرفة', 'هل أنت متأكد من مغادرة الغرفة الحالية؟', () => {
-                if (currentRoomCode && myPeerId && roomData) {
-                    if (isCurrentUserHost()) {
-                        showToast('تم إغلاق الغرفة لأنك المضيف.', 'info');
-                    } else if (hostConnection && hostConnection.open) {
-                        hostConnection.send({ type: 'LEAVE_ROOM', clientId: myPeerId });
-                    }
+            showConfirm('مغادرة الغرفة', 'هل أنت متأكد من مغادرة الغرفة الحالية؟', async () => {
+                if (currentRoomCode && myClientId) {
+                    try {
+                        if (isCurrentUserHost()) {
+                            await remove(ref(db, `rooms/${currentRoomCode}`));
+                        } else if (roomData?.status === 'lobby') {
+                            await remove(ref(db, `rooms/${currentRoomCode}/players/${myClientId}`));
+                        } else if (roomData?.players?.[myClientId]) {
+                            await update(ref(db, `rooms/${currentRoomCode}/players/${myClientId}`), { alive: false });
+                        }
+                    } catch (e) {}
                 }
                 leaveRoomCleanup();
             });
@@ -1095,17 +1013,9 @@
                 clearTimeout(roleHideTimeout);
                 roleHideTimeout = null;
             }
-            if (hostConnection) {
-                try { hostConnection.close(); } catch (e) {}
-                hostConnection = null;
-            }
-            Object.values(guestConnections).forEach(conn => {
-                try { conn.close(); } catch (e) {}
-            });
-            guestConnections = {};
-            if (peer) {
-                try { peer.destroy(); } catch (e) {}
-                peer = null;
+            if (roomListenerRef) {
+                off(roomListenerRef);
+                roomListenerRef = null;
             }
 
             currentRoomCode = null;
@@ -1126,20 +1036,21 @@
             return { mafia: 3, doctor: 1, detective: 1, sniper: 1, goodboy: 1 };
         }
 
-        document.getElementById('autoBalanceCheck').addEventListener('change', (e) => {
+        document.getElementById('autoBalanceCheck').addEventListener('change', async (e) => {
             if (!roomData || !isCurrentUserHost()) return;
             const auto = e.target.checked;
-            const count = Object.keys(roomData.players).length;
+            const count = Object.keys(roomData.players || {}).length;
             const balanced = calculateBalancedRoles(count);
-            roomData.settings = auto
-                ? { ...roomData.settings, autoBalance: true, ...balanced }
-                : { ...roomData.settings, autoBalance: false };
-            broadcastRoomState();
+            const next = JSON.parse(JSON.stringify(roomData));
+            next.settings = auto
+                ? { ...next.settings, autoBalance: true, ...balanced }
+                : { ...next.settings, autoBalance: false };
+            await writeRoomState(next);
         });
 
         document.querySelectorAll('.role-adj-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                if (!roomData || !isCurrentUserHost() || roomData.settings.autoBalance) return;
+            btn.addEventListener('click', async () => {
+                if (!roomData || !isCurrentUserHost() || roomData.settings?.autoBalance) return;
                 const role = btn.dataset.role;
                 const delta = parseInt(btn.dataset.delta, 10);
                 const s = {
@@ -1148,9 +1059,9 @@
                     detective: 1,
                     sniper: 0,
                     goodboy: 0,
-                    ...roomData.settings
+                    ...(roomData.settings || {})
                 };
-                const totalPlayers = Object.keys(roomData.players).length;
+                const totalPlayers = Object.keys(roomData.players || {}).length;
 
                 const nextVal = (s[role] || 0) + delta;
                 if (role === 'mafia' && nextVal < 1) return;
@@ -1163,8 +1074,9 @@
                     return;
                 }
                 playSound('click');
-                roomData.settings = s;
-                broadcastRoomState();
+                const next = JSON.parse(JSON.stringify(roomData));
+                next.settings = s;
+                await writeRoomState(next);
             });
         });
 
@@ -1182,7 +1094,7 @@
             const listEl = document.getElementById('lobbyPlayersList');
             listEl.innerHTML = '';
             playersArray.forEach(p => {
-                const isMe = p.uid === myPeerId;
+                const isMe = p.uid === myClientId;
                 const isRoomHost = p.uid === roomData.hostId;
                 const card = document.createElement('div');
                 card.className = `px-3 py-2.5 rounded-xl border flex items-center justify-between text-xs font-bold ${isMe ? 'bg-amber-500/10 border-amber-500/40 text-amber-300' : 'bg-slate-950/80 border-slate-800 text-slate-200'}`;
@@ -1197,10 +1109,11 @@
             });
 
             document.querySelectorAll('.remove-bot-btn').forEach(btn => {
-                btn.onclick = () => {
+                btn.onclick = async () => {
                     const botUid = btn.dataset.uid;
-                    delete roomData.players[botUid];
-                    broadcastRoomState();
+                    const next = JSON.parse(JSON.stringify(roomData));
+                    delete next.players[botUid];
+                    await writeRoomState(next);
                 };
             });
 
@@ -1251,7 +1164,7 @@
             }
         }
 
-        document.getElementById('startGameBtn').addEventListener('click', () => {
+        document.getElementById('startGameBtn').addEventListener('click', async () => {
             if (!roomData || !isCurrentUserHost()) return;
             const playerIds = Object.keys(roomData.players || {});
             const count = playerIds.length;
@@ -1308,7 +1221,7 @@
             });
 
             phaseTransitionLock = false;
-            roomData = {
+            const nextState = {
                 ...roomData,
                 status: 'playing',
                 phase: 'role_reveal',
@@ -1325,9 +1238,10 @@
                     confirmedPlayers: {}
                 },
                 dayVotes: {},
+                actions: {},
                 winner: null
             };
-            broadcastRoomState();
+            await writeRoomState(nextState);
         });
 
         document.getElementById('secretRoleCard').addEventListener('click', () => {
@@ -1353,8 +1267,8 @@
         });
 
         function updateSecretRoleCardUI() {
-            if (!roomData || !roomData.players[myPeerId]) return;
-            const me = roomData.players[myPeerId];
+            if (!roomData || !roomData.players?.[myClientId]) return;
+            const me = roomData.players[myClientId];
             const roleInfo = ROLES_INFO[me.role] || ROLES_INFO.villager;
 
             document.getElementById('roleHiddenState').classList.toggle('hidden', isRoleRevealed);
@@ -1394,8 +1308,27 @@
             }
         }
 
+        async function processIncomingGuestActions() {
+            if (!isHostSession || !roomData || !roomData.actions) return;
+            const incomingEntries = Object.entries(roomData.actions);
+            if (incomingEntries.length === 0) return;
+
+            for (const [senderId, act] of incomingEntries) {
+                if (act && act.actionType) {
+                    await handleHostAction(act.senderId || senderId, act.actionType, act.data || {});
+                }
+                try {
+                    await remove(ref(db, `rooms/${currentRoomCode}/actions/${senderId}`));
+                } catch (e) {}
+            }
+        }
+
         function renderRoomState() {
             if (!roomData) return;
+
+            if (isCurrentUserHost() && roomData.actions && Object.keys(roomData.actions).length > 0) {
+                processIncomingGuestActions();
+            }
 
             if (roomData.status === 'lobby') {
                 isRoleRevealed = false;
@@ -1414,7 +1347,7 @@
             switchScreen('gameScreen');
             updateSecretRoleCardUI();
 
-            const me = roomData.players[myPeerId];
+            const me = roomData.players?.[myClientId];
             const isHost = isCurrentUserHost();
             const phaseKey = `${roomData.round}-${roomData.phase}`;
 
@@ -1502,7 +1435,7 @@
             document.getElementById('phaseProgressDisplay').textContent = `جاهز: ${readyCount} / ${allPlayers.length}`;
 
             const btn = document.getElementById('readyForNightBtn');
-            const amIReady = Boolean(readyMap[myPeerId]);
+            const amIReady = Boolean(readyMap[myClientId]);
             if (amIReady) {
                 btn.disabled = true;
                 btn.className = 'w-full py-3.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold text-sm flex items-center justify-center gap-2';
@@ -1520,72 +1453,86 @@
 
         function triggerBotActionsForCurrentPhase() {
             if (!roomData || !isCurrentUserHost()) return;
-            const alivePlayers = Object.values(roomData.players).filter(p => p.alive);
+            const alivePlayers = Object.values(roomData.players || {}).filter(p => p.alive);
             const aliveBots = alivePlayers.filter(p => p.isBot);
             if (aliveBots.length === 0) return;
 
-            setTimeout(() => {
+            setTimeout(async () => {
                 if (!roomData || roomData.status !== 'playing' || !isCurrentUserHost()) return;
+                const next = JSON.parse(JSON.stringify(roomData));
+                next.nightActions = next.nightActions || {
+                    mafiaVotes: {},
+                    doctorTarget: null,
+                    detectiveTarget: null,
+                    sniperTarget: null,
+                    villagerDecoys: {},
+                    confirmedPlayers: {}
+                };
+                next.nightActions.mafiaVotes = next.nightActions.mafiaVotes || {};
+                next.nightActions.villagerDecoys = next.nightActions.villagerDecoys || {};
+                next.nightActions.confirmedPlayers = next.nightActions.confirmedPlayers || {};
+                next.dayVotes = next.dayVotes || {};
+
                 let changed = false;
 
-                if (roomData.phase === 'night') {
+                if (next.phase === 'night') {
                     aliveBots.forEach(bot => {
-                        roomData.nightActions.confirmedPlayers[bot.uid] = true;
+                        next.nightActions.confirmedPlayers[bot.uid] = true;
                         changed = true;
                         if (bot.role === 'mafia') {
                             const nonMafia = alivePlayers.filter(p => p.role !== 'mafia');
                             if (nonMafia.length > 0) {
                                 const pick = nonMafia[Math.floor(Math.random() * nonMafia.length)];
-                                roomData.nightActions.mafiaVotes[bot.uid] = pick.uid;
+                                next.nightActions.mafiaVotes[bot.uid] = pick.uid;
                             }
                         } else if (bot.role === 'doctor') {
                             const validTargets = alivePlayers.filter(p => p.uid !== bot.lastProtected);
                             if (validTargets.length > 0) {
                                 const pick = validTargets[Math.floor(Math.random() * validTargets.length)];
-                                roomData.nightActions.doctorTarget = pick.uid;
+                                next.nightActions.doctorTarget = pick.uid;
                             }
                         } else if (bot.role === 'detective') {
                             const others = alivePlayers.filter(p => p.uid !== bot.uid);
                             if (others.length > 0) {
                                 const pick = others[Math.floor(Math.random() * others.length)];
-                                roomData.nightActions.detectiveTarget = pick.uid;
+                                next.nightActions.detectiveTarget = pick.uid;
                             }
                         } else if (bot.role === 'sniper') {
                             if (bot.sniperBulletUsed || Math.random() < 0.55) {
-                                roomData.nightActions.sniperTarget = 'HOLD';
+                                next.nightActions.sniperTarget = 'HOLD';
                             } else {
                                 const others = alivePlayers.filter(p => p.uid !== bot.uid);
                                 if (others.length > 0) {
                                     const pick = others[Math.floor(Math.random() * others.length)];
-                                    roomData.nightActions.sniperTarget = pick.uid;
+                                    next.nightActions.sniperTarget = pick.uid;
                                 }
                             }
                         } else if (bot.role === 'goodboy') {
                             const others = alivePlayers.filter(p => p.uid !== bot.uid);
                             if (others.length > 0) {
                                 const pick = others[Math.floor(Math.random() * others.length)];
-                                roomData.goodboyTarget = pick.uid;
-                                roomData.nightActions.villagerDecoys[bot.uid] = pick.uid;
+                                next.goodboyTarget = pick.uid;
+                                next.nightActions.villagerDecoys[bot.uid] = pick.uid;
                             }
                         } else {
                             const others = alivePlayers.filter(p => p.uid !== bot.uid);
                             if (others.length > 0) {
                                 const pick = others[Math.floor(Math.random() * others.length)];
-                                roomData.nightActions.villagerDecoys[bot.uid] = pick.uid;
+                                next.nightActions.villagerDecoys[bot.uid] = pick.uid;
                             }
                         }
                     });
-                    if (changed) broadcastRoomState();
-                } else if (roomData.phase === 'day') {
+                    if (changed) await writeRoomState(next);
+                } else if (next.phase === 'day') {
                     aliveBots.forEach(bot => {
                         const others = alivePlayers.filter(p => p.uid !== bot.uid);
                         if (others.length > 0) {
                             const pick = others[Math.floor(Math.random() * others.length)];
-                            roomData.dayVotes[bot.uid] = pick.uid;
+                            next.dayVotes[bot.uid] = pick.uid;
                             changed = true;
                         }
                     });
-                    if (changed) broadcastRoomState();
+                    if (changed) await writeRoomState(next);
                 }
             }, 1500);
         }
@@ -1636,7 +1583,7 @@
             detResultBox.classList.add('hidden');
             sniperHoldBtn.classList.add('hidden');
 
-            const alivePlayers = Object.values(roomData.players).filter(p => p.alive);
+            const alivePlayers = Object.values(roomData.players || {}).filter(p => p.alive);
             const nightActions = roomData.nightActions || {};
             const confirmedMap = nightActions.confirmedPlayers || {};
             const confirmedCount = alivePlayers.filter(p => confirmedMap[p.uid]).length;
@@ -1819,7 +1766,7 @@
             const gridEl = document.getElementById('dayVotingGrid');
             gridEl.innerHTML = '';
 
-            const alivePlayers = Object.values(roomData.players).filter(p => p.alive);
+            const alivePlayers = Object.values(roomData.players || {}).filter(p => p.alive);
             const dayVotes = roomData.dayVotes || {};
             const myVote = me ? dayVotes[me.uid] : null;
             const canVote = me && me.alive;
@@ -1908,7 +1855,7 @@
                             <i class="fa-solid ${isMyChoice ? 'fa-check-to-slot' : 'fa-user'}"></i>
                         </div>
                         <div>
-                            <div class="font-bold text-sm">${target.name} ${target.uid === myPeerId ? '(أنت)' : ''}</div>
+                            <div class="font-bold text-sm">${target.name} ${target.uid === myClientId ? '(أنت)' : ''}</div>
                             ${votersList.length > 0 ? `<div class="text-[10px] text-rose-300">صوّت له: ${votersList.join('، ')}</div>` : ''}
                         </div>
                     </div>
@@ -1972,10 +1919,11 @@
             advanceGamePhase();
         });
 
-        function advanceGamePhase() {
+        async function advanceGamePhase() {
             if (!roomData || !isCurrentUserHost()) return;
-            const players = JSON.parse(JSON.stringify(roomData.players));
-            const currentPhase = roomData.phase;
+            const next = JSON.parse(JSON.stringify(roomData));
+            const players = next.players || {};
+            const currentPhase = next.phase;
 
             const checkWinner = (pls) => {
                 const alive = Object.values(pls).filter(p => p.alive);
@@ -1988,10 +1936,10 @@
             };
 
             if (currentPhase === 'role_reveal') {
-                roomData.phase = 'night';
-                broadcastRoomState();
+                next.phase = 'night';
+                await writeRoomState(next);
             } else if (currentPhase === 'night') {
-                const na = roomData.nightActions || {};
+                const na = next.nightActions || {};
                 const mafiaVotes = na.mafiaVotes || {};
                 const doctorTarget = na.doctorTarget || null;
                 const sniperTarget = na.sniperTarget || null;
@@ -2047,7 +1995,7 @@
 
                 const deadGoodboysNight = Object.values(players).filter(p => p.role === 'goodboy' && !p.alive && killedUids.includes(p.uid));
                 deadGoodboysNight.forEach(gb => {
-                    const compUid = roomData.goodboyTarget;
+                    const compUid = next.goodboyTarget;
                     if (compUid && compUid !== gb.uid && players[compUid] && players[compUid].alive) {
                         players[compUid].alive = false;
                         if (!killedUids.includes(compUid)) killedUids.push(compUid);
@@ -2063,27 +2011,27 @@
                 };
 
                 const winner = checkWinner(players);
-                roomData.players = players;
-                roomData.announcement = announcement;
+                next.players = players;
+                next.announcement = announcement;
                 if (winner) {
-                    roomData.status = 'gameover';
-                    roomData.winner = winner;
+                    next.status = 'gameover';
+                    next.winner = winner;
                 } else {
-                    roomData.phase = 'morning';
+                    next.phase = 'morning';
                 }
-                broadcastRoomState();
+                await writeRoomState(next);
 
             } else if (currentPhase === 'morning') {
-                roomData.phase = 'day_discussion';
-                broadcastRoomState();
+                next.phase = 'day_discussion';
+                await writeRoomState(next);
 
             } else if (currentPhase === 'day_discussion') {
-                roomData.phase = 'day';
-                roomData.dayVotes = {};
-                broadcastRoomState();
+                next.phase = 'day';
+                next.dayVotes = {};
+                await writeRoomState(next);
 
             } else if (currentPhase === 'day') {
-                const dayVotes = roomData.dayVotes || {};
+                const dayVotes = next.dayVotes || {};
                 const tally = {};
                 let skipVotes = 0;
 
@@ -2119,10 +2067,10 @@
                     players[topTarget].alive = false;
                     const outUids = [topTarget];
                     let extraMsg = '';
-                    if (players[topTarget].role === 'goodboy' && roomData.goodboyTarget && roomData.goodboyTarget !== topTarget && players[roomData.goodboyTarget]?.alive) {
-                        players[roomData.goodboyTarget].alive = false;
-                        outUids.push(roomData.goodboyTarget);
-                        extraMsg = ` وبما أنه الولد الصالح، أخذ معه (${players[roomData.goodboyTarget].name})!`;
+                    if (players[topTarget].role === 'goodboy' && next.goodboyTarget && next.goodboyTarget !== topTarget && players[next.goodboyTarget]?.alive) {
+                        players[next.goodboyTarget].alive = false;
+                        outUids.push(next.goodboyTarget);
+                        extraMsg = ` وبما أنه الولد الصالح، أخذ معه (${players[next.goodboyTarget].name})!`;
                     }
                     announcement.killedUid = topTarget;
                     announcement.killedUids = outUids;
@@ -2130,20 +2078,20 @@
                 }
 
                 const winner = checkWinner(players);
-                roomData.players = players;
-                roomData.announcement = announcement;
+                next.players = players;
+                next.announcement = announcement;
                 if (winner) {
-                    roomData.status = 'gameover';
-                    roomData.winner = winner;
+                    next.status = 'gameover';
+                    next.winner = winner;
                 } else {
-                    roomData.phase = 'vote_result';
+                    next.phase = 'vote_result';
                 }
-                broadcastRoomState();
+                await writeRoomState(next);
 
             } else if (currentPhase === 'vote_result') {
-                roomData.phase = 'night';
-                roomData.round = (roomData.round || 1) + 1;
-                roomData.nightActions = {
+                next.phase = 'night';
+                next.round = (next.round || 1) + 1;
+                next.nightActions = {
                     mafiaVotes: {},
                     doctorTarget: null,
                     detectiveTarget: null,
@@ -2151,8 +2099,8 @@
                     villagerDecoys: {},
                     confirmedPlayers: {}
                 };
-                roomData.dayVotes = {};
-                broadcastRoomState();
+                next.dayVotes = {};
+                await writeRoomState(next);
             }
         }
 
@@ -2193,7 +2141,7 @@
                             <i class="fa-solid ${rInfo.icon}"></i>
                         </div>
                         <div>
-                            <div class="font-bold text-white">${p.name} ${p.uid === myPeerId ? '(أنت)' : ''}</div>
+                            <div class="font-bold text-white">${p.name} ${p.uid === myClientId ? '(أنت)' : ''}</div>
                             <div class="text-[10px] ${p.alive ? 'text-emerald-400' : 'text-rose-400'}">${p.alive ? 'نجا حتى النهاية' : 'تم إقصاؤه'}</div>
                         </div>
                     </div>
@@ -2207,7 +2155,7 @@
             document.getElementById('playAgainGuestText').classList.toggle('hidden', isHost);
         }
 
-        document.getElementById('playAgainBtn').addEventListener('click', () => {
+        document.getElementById('playAgainBtn').addEventListener('click', async () => {
             if (!roomData || !isCurrentUserHost()) return;
             playSound('click');
 
@@ -2222,7 +2170,7 @@
                 };
             });
 
-            roomData = {
+            const nextState = {
                 ...roomData,
                 status: 'lobby',
                 phase: 'role_reveal',
@@ -2239,9 +2187,10 @@
                     confirmedPlayers: {}
                 },
                 dayVotes: {},
+                actions: {},
                 winner: null
             };
-            broadcastRoomState();
+            await writeRoomState(nextState);
         });
 
         window.addEventListener('DOMContentLoaded', initApp);
